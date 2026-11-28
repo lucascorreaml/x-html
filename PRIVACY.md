@@ -1,6 +1,6 @@
 # Política de privacidade
 
-Versão referente à extensão 1.1.1. Projeto independente de exportação local de posts e artigos do X.
+Versão referente à extensão 1.1.3. Projeto independente de exportação local de posts e artigos do X.
 
 ## Finalidade e dados tratados
 

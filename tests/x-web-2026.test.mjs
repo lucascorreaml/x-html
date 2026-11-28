@@ -197,3 +197,33 @@ test('consulta ArticleByTweetId pela rede também é capturada', async () => {
   const [p] = parseResponse(JSON.parse(JSON.stringify(main.captures()[0].payload.data))).posts;
   assert.equal(p.article.blocks.length, 5);
 });
+
+// ---- Videos: poster frame, real proportions and a caption without block numbers or "0 s" ----
+test('vídeo de artigo sai com imagem de prévia, proporção real e legenda sem "0 s"', () => {
+  const body = JSON.parse(JSON.stringify(articleBody));
+  body.media_entities = [{ id:'m', media_id:'990', media_info:{ __typename:'ApiVideo', preview_image:{ original_img_url:'https://pbs.twimg.com/amplify_video_thumb/990/img/quadro.jpg', original_img_width:1440, original_img_height:900 }, variants:[{ content_type:'video/mp4', bit_rate:2176000, url:'https://video.twimg.com/amplify_video/990/vid/avc1/1440x900/v.mp4' }] } }];
+  body.content_state.entity_map[2] = { key:'2', value:{ type:'MEDIA', data:{ media_items:[{ media_id:'990', media_category:'AmplifyVideo' }] } } };
+  const p = normalizeTweet(post('801', { extra:{ article:{ article_results:{ id:'r', result:body } } } }));
+  const assets = new Map([['990', { data:'AAAA', mime:'video/mp4' }], ['poster:990', { data:'/9j/', mime:'image/jpeg' }]]);
+  const html = renderHTML({ post:p, posts:[p], assets });
+  assert.match(html, /<video id="article-990"[^>]* width="1440" height="900" poster="data:image\/jpeg;base64,\/9j\/"><\/video><figcaption>Vídeo<\/figcaption>/);
+  assert.doesNotMatch(html, /· 0 s/);
+});
+
+test('vídeo de post e de citação também ganham prévia e proporção quando há asset de prévia', () => {
+  const p = normalizeTweet(focal);
+  const assets = new Map([['9002', { data:'AAAA', mime:'video/mp4' }], ['poster:9002', { data:'/9j/', mime:'image/jpeg' }]]);
+  const html = renderHTML({ post:p, posts:[p], assets });
+  assert.match(html, /<video id="v-0-9002" data-media-id="9002" controls preload="none" playsinline width="1920" height="1080" poster="data:image\/jpeg;base64,\/9j\/"><\/video><figcaption>Vídeo · 12 s<\/figcaption>/);
+  const noPoster = renderHTML({ post:p, posts:[p], assets:new Map([['9002', { data:'AAAA', mime:'video/mp4' }]]) });
+  assert.match(noPoster, /playsinline width="1920" height="1080"><\/video>/, 'sem prévia, continua só com a proporção');
+});
+
+test('vídeo do HTML é montado antes do clique e a página não dispara play por conta própria', () => {
+  const p = normalizeTweet(focal);
+  const html = renderHTML({ post:p, posts:[p], assets:new Map([['9002', { data:'AAAA', mime:'video/mp4' }]]) });
+  const loader = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+  assert.match(loader, /new IntersectionObserver\(/, 'monta o vídeo quando ele se aproxima da tela');
+  assert.match(loader, /else load\(\);/, 'sem IntersectionObserver, monta na hora');
+  assert.doesNotMatch(loader, /\.play\(/, 'o play fica com os controles do navegador');
+});
