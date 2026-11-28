@@ -1,1 +1,29 @@
-:root{color-scheme:light dark;font:14px/1.5 system-ui,"Segoe UI",sans-serif}body{width:330px;margin:0;background:#fff;color:#0f1419}@media(prefers-color-scheme:dark){body{background:#000;color:#e7e9ea}}main{padding:16px}h1{font-size:19px;margin:0 0 8px}p{color:#536471}label{display:block;font-weight:600;margin:12px 0 4px}select,button{box-sizing:border-box;width:100%;padding:9px 10px;margin:5px 0;border:1px solid #cfd9de;border-radius:9px;background:transparent;color:inherit;font:inherit}button{border-color:#1d9bf0;background:#1d9bf0;color:#fff;font-weight:650;cursor:pointer}button:disabled{opacity:.65;cursor:wait}button.secondary{background:transparent;color:#1d9bf0}small{display:block;color:#71767b;margin-top:12px}#status{min-height:22px}#jobs{max-height:150px;overflow:auto;border-top:1px solid #eff3f4;padding-top:6px}progress{width:100%}
+:root{color-scheme:light dark;font:14px/1.5 system-ui,"Segoe UI",sans-serif;--fg:#0f1419;--bg:#fff;--mut:#536471;--line:#eff3f4;--bord:#cfd9de;--acc:#1d9bf0;--ok:#00875a;--bad:#c62828}
+@media(prefers-color-scheme:dark){:root{--fg:#e7e9ea;--bg:#000;--mut:#8b98a5;--line:#2f3336;--bord:#38444d;--ok:#4cc38a;--bad:#ff7b7b}}
+body{width:330px;margin:0;background:var(--bg);color:var(--fg)}
+main{padding:16px}
+h1{font-size:19px;margin:0 0 8px}
+h2{font-size:13px;margin:14px 0 4px;color:var(--mut);font-weight:650}
+p{color:var(--mut);margin:0 0 8px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+select,button{box-sizing:border-box;width:100%;padding:9px 10px;margin:5px 0;border:1px solid var(--bord);border-radius:9px;background:transparent;color:inherit;font:inherit}
+button{border-color:var(--acc);background:var(--acc);color:#fff;font-weight:650;cursor:pointer}
+button:disabled{opacity:.55;cursor:not-allowed}
+button[aria-busy="true"]{cursor:progress}
+button.secondary{background:transparent;color:var(--acc)}
+button.danger{border-color:var(--bad);color:var(--bad)}
+button.small{width:auto;padding:3px 10px;margin:4px 0 0;font-size:12px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#status{min-height:22px;margin:4px 0}
+#jobs{list-style:none;margin:0;padding:6px 0 0;border-top:1px solid var(--line);max-height:190px;overflow:auto}
+#jobs li{padding:6px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
+#jobs li.empty{color:var(--mut);border-bottom:0}
+#jobs .name{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+#jobs .state{font-weight:650;font-size:12px}
+#jobs .state.complete{color:var(--ok)}
+#jobs .state.failed,#jobs .state.interrupted{color:var(--bad)}
+#jobs .error{flex-basis:100%;color:var(--mut);font-size:12px}
+progress{flex-basis:100%;width:100%}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--mut);font-weight:600}
+small{display:block;color:var(--mut);margin-top:12px}

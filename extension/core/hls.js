@@ -1,6 +1,6 @@
 function attrs(source){const out={};for(const m of source.matchAll(/([A-Z0-9-]+)=(?:"([^"]*)"|([^,]*))/g))out[m[1]]=m[2]??m[3];return out;}
 function resolve(uri,base){try{return new URL(uri,base).href}catch{throw new Error('URL HLS inválida');}}
-function checked(url){const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password)throw new Error('URL HLS não permitida');const h=u.hostname.toLowerCase();if(!(h==='video.twimg.com'||h.endsWith('.video.twimg.com')||h==='video.pscp.tv'||h.endsWith('.video.pscp.tv')))throw new Error('host HLS não permitido');return u.href;}
+function checked(url){const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||u.port)throw new Error('URL HLS não permitida');const h=u.hostname.toLowerCase();if(!(h==='video.twimg.com'||h.endsWith('.video.twimg.com')||h==='video.pscp.tv'||h.endsWith('.video.pscp.tv')))throw new Error('host HLS não permitido');return u.href;}
 export function parseMasterPlaylist(text,baseUrl){
   const lines=String(text).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);if(lines[0]!=='#EXTM3U')throw new Error('playlist HLS inválida');
   if(lines.some(x=>/^#EXT-X-SESSION-KEY:/i.test(x)&&!/^#EXT-X-SESSION-KEY:METHOD=NONE(?:,|$)/i.test(x)))throw new Error('playlist HLS criptografada/DRM não suportada');

@@ -12,7 +12,8 @@ O projeto é independente e não tem afiliação com X Corp. Use a extensão ape
 - **Markdown:** metadados YAML e mídias em uma pasta relativa ao documento.
 - **Só mídias:** arquivos de imagem, GIF em MP4 e vídeos disponíveis.
 - Artigos com títulos, listas, estilos, links, códigos, divisórias e posts incorporados já carregados pelo X.
-- Ações por botão junto ao post, popup, menu de contexto e atalho `Alt+Shift+S`.
+- Ações pelo botão no post aberto, popup, menu de contexto e atalho `Alt+Shift+S`, com aviso na própria página.
+- Lista dos salvamentos recentes no popup, com **Tentar de novo** para os que falharam.
 - Nomes legíveis, controle de colisões e substituição por identidade do post.
 
 ## Instalar a partir do código
@@ -35,7 +36,9 @@ Para atualizar uma instalação local, reconstrua a pasta, clique em **Recarrega
 
 ## Usar
 
-Abra o post ou artigo no X e aguarde carregar. Escolha o formato no popup e use **Salvar post atual** ou o botão **Salvar** junto ao post. O atalho pode ser alterado em `chrome://extensions/shortcuts`.
+Abra o post ou artigo no X e aguarde carregar. Escolha o formato no popup e use **Salvar post atual** ou o botão **Salvar** que aparece junto aos posts dessa página. Na timeline o botão não aparece: os dados de um post só chegam quando ele é aberto. O atalho pode ser alterado em `chrome://extensions/shortcuts`.
+
+Em **Avançado**, no popup, ficam **Exportar diagnóstico**, a permissão opcional para gravações de Spaces e **Apagar dados locais**.
 
 O destino usa a pasta de downloads do seu Chrome: `X/autor_titulo.html`, `X/autor_titulo.md` e, no Markdown, `X/autor_titulo_midias/`. Não há caminho de usuário fixo. A preferência do Chrome para perguntar onde salvar pode prevalecer. O caminho efetivo é conferido após o Chrome informar o destino; caminhos com mais de 240 caracteres são sinalizados como falha.
 
@@ -43,9 +46,9 @@ O salvamento é sempre manual. A extensão não mantém biblioteca nem serviço 
 
 ## Privacidade
 
-A extensão observa respostas de conteúdo que o próprio X já carregou. Mantém cache local de até 2.000 posts, arquivos temporários de mídia, nomes e estado dos trabalhos para preparar e acompanhar as exportações. Não envia esses dados ao desenvolvedor, não usa analytics e não lê cookies ou cabeçalhos de autenticação. Ao buscar mídias, o navegador se conecta aos servidores de mídia autorizados.
+A extensão observa só as respostas de conteúdo de posts individuais que o próprio X já carregou; timeline, buscas e perfis ficam de fora. Mantém cache local de até 2.000 posts, os nomes dos arquivos e o histórico dos últimos salvamentos. As mídias temporárias são apagadas ao fim de cada salvamento. A extensão não roda em janelas anônimas. Não envia esses dados ao desenvolvedor, não usa analytics e não lê cookies ou cabeçalhos de autenticação. Ao buscar mídias, o navegador se conecta aos servidores de mídia autorizados.
 
-Leia a [política de privacidade](PRIVACY.md), a [justificativa das permissões](docs/PERMISSOES.md) e as [limitações](docs/LIMITACOES.md). Diagnósticos são locais: revise-os antes de compartilhá-los. Remover a extensão elimina seus dados de armazenamento no Chrome; os arquivos baixados precisam ser apagados separadamente.
+Leia a [política de privacidade](PRIVACY.md), a [justificativa das permissões](docs/PERMISSOES.md) e as [limitações](docs/LIMITACOES.md). Diagnósticos são locais: revise-os antes de compartilhá-los. **Apagar dados locais** limpa o armazenamento da extensão sem tocar nos arquivos baixados. Remover a extensão elimina seus dados de armazenamento no Chrome; os arquivos baixados precisam ser apagados separadamente.
 
 ## Desenvolvimento e distribuição
 
