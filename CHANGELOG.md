@@ -1,5 +1,18 @@
 # Histórico
 
+## 1.1.3
+
+- No HTML, o vídeo não carregava quando se clicava no botão de play da barra de controles; só tocava com um clique no meio da imagem. Os controles do navegador não avisam a página do clique, e o vídeo só era montado depois de um clique. Agora o vídeo é montado assim que chega perto da tela, antes de qualquer clique, e os controles do navegador funcionam normalmente. A página não dispara mais o play por conta própria, o que evitava conflito com o play/pausa do navegador. A duração aparece nos controles assim que o vídeo é montado.
+- Arquivos salvos antes desta versão continuam com o problema: salve-os de novo.
+
+## 1.1.2
+
+- No HTML, o vídeo aparecia como uma faixa preta estreita marcando "0:00", com a legenda "43 · 0 s" (o número do bloco e uma duração zerada que o X novo não informa). Parecia um vídeo com erro, embora tocasse ao clicar. Agora:
+  - o vídeo mostra a imagem de prévia fornecida pelo X;
+  - aparece desde o início na proporção real;
+  - a legenda diz "Vídeo" e só mostra a duração quando ela é conhecida.
+- A imagem de prévia é baixada do mesmo servidor de imagens já autorizado (`pbs.twimg.com`) e embutida no arquivo; a falta dela não impede o salvamento.
+
 ## 1.1.1
 
 O X trocou o site em novembro de 2026, e a extensão parou de reconhecer os posts ("O X ainda não entregou os dados deste post") e de mostrar o botão **Salvar**. Mudou o seguinte no X:

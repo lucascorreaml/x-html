@@ -3,9 +3,10 @@
 - A extensão depende dos formatos internos de conteúdo do X, que podem mudar sem aviso. Isso aconteceu em novembro de 2026, quando o X trocou o site; a versão 1.1.1 se adaptou.
 - No site novo do X foram conferidos:
   - posts com texto, foto, link, citação e respostas;
-  - artigos com subtítulos, parágrafos, blocos de código e capa.
+  - artigos com subtítulos, parágrafos, blocos de código, capa, imagens e vídeos.
 
-  Ainda não foram conferidos nele: imagens e posts incorporados dentro de artigos, enquetes, Notas da Comunidade e vídeos HLS.
+  Ainda não foram conferidos nele: posts incorporados dentro de artigos, enquetes, Notas da Comunidade e vídeos disponíveis só em HLS.
+- No HTML, os vídeos ficam guardados dentro do próprio arquivo e são montados por um pequeno script quando chegam perto da tela. Por isso precisam de um navegador com JavaScript ligado, como Chrome, Edge ou Firefox. Pré-visualizações que não executam scripts mostram só a imagem de prévia. O X novo não informa a duração dos vídeos de artigos na legenda; o player mostra a duração depois de montado.
 - Salva dados já carregados pelo site. Abra o conteúdo no X antes de tentar salvar. Um post incorporado que não tenha sido carregado pode aparecer como ausente.
 - O botão **Salvar** aparece só na página de um post (endereço com `/status/`). Na timeline, abra o post primeiro; o menu de contexto sobre um link de post não aberto avisa que falta abri-lo.
 - Salvar de novo o mesmo post substitui o arquivo anterior de mesmo nome. Posts diferentes com o mesmo início de texto recebem os sufixos `-2`, `-3` e assim por diante.
