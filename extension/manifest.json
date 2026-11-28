@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "X-HTML",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "description": "Salvamento manual local de posts e artigos do X.",
+  "incognito": "not_allowed",
   "permissions": [
     "storage",
     "downloads",

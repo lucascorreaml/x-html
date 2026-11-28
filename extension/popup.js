@@ -1,15 +1,76 @@
 import { all } from './core/db.js';
-const $=id=>document.getElementById(id),[tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
-const format=await chrome.storage.local.get({format:'html'});$('format').value=format.format;
+import { STATUS_LABELS } from './core/messages.js';
+
+const $=id=>document.getElementById(id);
+const say=text=>{$('status').textContent=text;};
+const PSCP_ORIGINS=['https://*.video.pscp.tv/*'];
+const ACTIVE=['queued','capturing','saving','downloading'];
+
+const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
+const onPost=/^https:\/\/x\.com\/[^/?#]+\/status\/\d+/.test(tab?.url||'');
+const saveButton=$('save');
+saveButton.disabled=!onPost;
+if(!onPost)$('context').textContent='Abra um post ou artigo no X para salvar. No post, também aparece o botão Salvar.';
+
+const {format}=await chrome.storage.local.get({format:'html'});
+$('format').value=format;
 $('format').addEventListener('change',()=>chrome.storage.local.set({format:$('format').value}));
-$('save').addEventListener('click',async()=>{
-  $('save').disabled=true;$('status').textContent='Solicitando captura…';
-  try{const res=await chrome.tabs.sendMessage(tab.id,{type:'SAVE_CURRENT'});$('status').textContent=res?.ok?'Salvamento iniciado. Acompanhe abaixo.':res?.error||'Não foi possível salvar. Abra o post no X.';}
-  catch{$('status').textContent='Abra o post no X e aguarde a captura da página.';}
-  finally{$('save').disabled=false;}
+
+saveButton.addEventListener('click',async()=>{
+  saveButton.disabled=true;saveButton.setAttribute('aria-busy','true');say('Solicitando o salvamento…');
+  try{const res=await chrome.tabs.sendMessage(tab.id,{type:'SAVE_CURRENT',source:'popup'});say(res?.ok?'Salvamento iniciado. Acompanhe abaixo.':res?.error||'Não foi possível salvar. Abra o post no X.');}
+  catch{say('Recarregue a aba do X e aguarde o post carregar.');}
+  finally{saveButton.disabled=!onPost;saveButton.removeAttribute('aria-busy');refresh();}
 });
-$('diagnostics').addEventListener('click',async()=>{const r=await chrome.runtime.sendMessage({type:'EXPORT_DIAGNOSTICS'});const blob=new Blob([JSON.stringify({generatedAt:new Date().toISOString(),items:r?.items||[]},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='x-html-diagnostics.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);$('status').textContent='Diagnóstico exportado sem cookies ou tokens.';});
-const permission=await chrome.permissions.contains({origins:['https://*.video.pscp.tv/*']});$('pscp').hidden=permission;
-$('pscp').addEventListener('click',async()=>{const ok=await chrome.permissions.request({origins:['https://*.video.pscp.tv/*']});$('pscp').hidden=ok;$('status').textContent=ok?'Permissão concedida para gravações de Spaces.':'Permissão não concedida.';});
-async function refresh(){const jobs=(await all('jobs')).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,6);$('jobs').replaceChildren(...jobs.map(j=>{const wrap=document.createElement('div');const label=document.createElement('span');label.textContent=`${j.base} — ${j.status}${j.error?`: ${j.error}`:''}`;wrap.append(label);if(j.status==='capturing'||j.status==='saving'||j.status==='downloading'){const p=document.createElement('progress');p.max=100;p.value=j.progress||0;wrap.append(p);}return wrap;}));}
-await refresh();setInterval(refresh,1200);
+
+$('diagnostics').addEventListener('click',async()=>{
+  const r=await chrome.runtime.sendMessage({type:'EXPORT_DIAGNOSTICS'}).catch(()=>null);
+  if(!r?.ok){say('Não foi possível ler os diagnósticos.');return;}
+  if(!r.items.length){say('Não há diagnósticos registrados.');return;}
+  const blob=new Blob([JSON.stringify({generatedAt:new Date().toISOString(),items:r.items},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='x-html-diagnostics.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  say(`Diagnóstico exportado (${r.items.length} ${r.items.length===1?'registro':'registros'}), sem cookies ou tokens. Revise antes de compartilhar.`);
+});
+
+$('pscp').hidden=await chrome.permissions.contains({origins:PSCP_ORIGINS});
+$('pscp').addEventListener('click',async()=>{const ok=await chrome.permissions.request({origins:PSCP_ORIGINS});$('pscp').hidden=ok;say(ok?'Permissão concedida para gravações de Spaces.':'Permissão não concedida.');});
+
+// Two-step confirmation (dialogs are unreliable inside extension popups).
+let armed=null;
+$('clear').addEventListener('click',async()=>{
+  const button=$('clear');
+  if(!armed){
+    button.textContent='Clique de novo para confirmar';
+    say('Isso apaga o cache de posts, as mídias temporárias, o histórico e os diagnósticos. Os arquivos já baixados não são afetados, e a lista de nomes de arquivo é mantida para não sobrescrevê-los.');
+    armed=setTimeout(()=>{armed=null;button.textContent='Apagar dados locais';},6000);return;
+  }
+  clearTimeout(armed);armed=null;button.textContent='Apagar dados locais';
+  const r=await chrome.runtime.sendMessage({type:'CLEAR_DATA'}).catch(()=>null);
+  say(r?.ok?'Dados locais apagados.':r?.error||'Não foi possível apagar os dados.');
+  lastSignature='';refresh();
+});
+
+function jobItem(job){
+  const li=document.createElement('li');
+  const name=document.createElement('span');name.className='name';name.textContent=job.base||'post';
+  const state=document.createElement('span');state.className=`state ${job.status}`;state.textContent=STATUS_LABELS[job.status]||job.status;
+  li.append(name,state);
+  if(job.error){const error=document.createElement('span');error.className='error';error.textContent=job.error;li.append(error);}
+  if(ACTIVE.includes(job.status)&&job.status!=='queued'){const p=document.createElement('progress');p.max=100;p.value=job.progress||0;p.setAttribute('aria-label',`Progresso de ${job.base||'post'}`);li.append(p);}
+  if(job.status==='failed'&&job.postId){
+    const retry=document.createElement('button');retry.type='button';retry.className='secondary small';retry.textContent='Tentar de novo';
+    retry.addEventListener('click',async()=>{retry.disabled=true;const r=await chrome.runtime.sendMessage({type:'SAVE',postId:job.postId,source:'retry',format:job.format}).catch(()=>null);say(r?.ok?'Nova tentativa iniciada.':r?.error||'Não foi possível tentar de novo.');refresh();});
+    li.append(retry);
+  }
+  return li;
+}
+// Re-render only when something changed, so focus and clicks on "Tentar de novo" are not lost.
+let lastSignature='';
+async function refresh(){
+  const jobs=(await all('jobs')).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).slice(0,6);
+  const signature=JSON.stringify(jobs.map(j=>[j.id,j.status,j.progress,j.error,j.base]));
+  if(signature===lastSignature)return;lastSignature=signature;
+  if(!jobs.length){const li=document.createElement('li');li.className='empty';li.textContent='Nenhum salvamento ainda.';$('jobs').replaceChildren(li);return;}
+  $('jobs').replaceChildren(...jobs.map(jobItem));
+}
+await refresh();setInterval(refresh,1000);

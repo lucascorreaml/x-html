@@ -2,11 +2,13 @@
 
 ## Fluxo
 
-1. `extension/main.js`, no contexto MAIN, observa respostas de operações de conteúdo feitas pela página do X. Não inicia chamadas próprias à API do site.
-2. `content.js`, no contexto isolado, encaminha os dados e fornece as ações manuais.
-3. `background.js` normaliza conteúdo, persiste trabalhos e acompanha os downloads.
-4. `offscreen.js` obtém as mídias permitidas, prepara HTML/Markdown e, quando aplicável, executa o remux local em worker.
-5. `core/` reúne normalização, renderização, IndexedDB, nomes, segurança e HLS.
+1. `extension/main.js`, no contexto MAIN, observa respostas de operações de conteúdo feitas pela página do X. A operação é decidida pela URL antes de qualquer cópia da resposta. Não inicia chamadas próprias à API do site.
+2. `content.js`, no contexto isolado, encaminha os dados e fornece as ações manuais. O botão só aceita clique real do usuário.
+3. `background.js` valida cada mensagem pelo remetente e pelo conteúdo (`core/messages.js`). Normaliza o conteúdo, persiste trabalhos, acompanha os downloads e apaga as mídias temporárias ao fim. Também fecha o documento offscreen quando não há trabalho.
+4. `offscreen.js` obtém as mídias permitidas e prepara HTML/Markdown, processando um trabalho por vez. Para vídeos HLS, carrega o FFmpeg sob demanda e executa o remux local em worker.
+5. `core/` reúne normalização, renderização, IndexedDB, nomes, segurança, contratos de mensagens e HLS.
+
+O documento offscreen, o popup e o worker compartilham o mesmo IndexedDB. O worker não usa `import()` dinâmico, porque o Chrome o proíbe em service workers; um teste garante isso.
 
 Nenhum backend é necessário. O armazenamento do navegador é específico da instalação, não acompanha o código-fonte e não é uma biblioteca pública.
 

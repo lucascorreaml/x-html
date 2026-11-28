@@ -2,6 +2,8 @@
 
 - A extensão depende dos formatos internos de conteúdo do X, que podem mudar sem aviso.
 - Salva dados já carregados pelo site. Abra o conteúdo no X antes de tentar salvar. Um post incorporado que não tenha sido carregado pode aparecer como ausente.
+- O botão **Salvar** aparece só na página de um post (endereço com `/status/`). Na timeline, abra o post primeiro; o menu de contexto sobre um link de post não aberto avisa que falta abri-lo.
+- Salvar de novo o mesmo post substitui o arquivo anterior de mesmo nome. Posts diferentes com o mesmo início de texto recebem os sufixos `-2`, `-3` e assim por diante.
 - Threads preservam a cadeia de respostas observada do mesmo autor. O fim da thread não é considerado comprovado sem evidência terminal; o HTML informa essa condição.
 - Conteúdo indisponível, removido ou protegido não é contornado. Não há promessa de captura de tudo que existe na conta.
 - MP4 usa a variante disponível de maior bitrate. HLS VOD tenta escolher a maior resolução e o áudio associado, com remux local. Playlists criptografadas, ao vivo ou incompletas são rejeitadas. Legendas HLS, Spaces e broadcasts não são funcionalidades completas anunciadas nesta versão.
