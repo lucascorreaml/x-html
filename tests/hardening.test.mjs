@@ -8,6 +8,7 @@ import { mediaUrl } from '../extension/core/security.js';
 import { shouldResumeJob, downloadErrorMessage } from '../extension/core/jobs.js';
 import { CAPTURE_OPERATIONS, captureProblem, captureRate, trustedPosts, isDownloadFilename, isPostId, STATUS_LABELS, createRateLimiter, MAX_POST_CHARS } from '../extension/core/messages.js';
 import { redact } from '../extension/core/security.js';
+import { loadMain } from './fixtures/main-sandbox.mjs';
 
 const source = path => readFile(new URL(`../extension/${path}`, import.meta.url), 'utf8');
 const base = { id:'1', text:'oi', author:{ id:'u', handle:'a', name:'A' }, media:[], entities:[] };
@@ -98,17 +99,16 @@ test('interceptador lista as mesmas operações do worker e ignora respostas da 
   const code = await source('main.js');
   const listed = JSON.parse(code.match(/const operations=(\[[^\]]+\])/)[1].replace(/'/g,'"'));
   assert.deepEqual(listed, [...CAPTURE_OPERATIONS]);
-  let clones = 0, posted = 0;
+  let clones = 0;
   class CountingResponse extends Response { clone(){ clones++; return super.clone(); } }
-  const page = { postMessage:()=>{posted++;}, fetch:async()=>new CountingResponse('{"data":{}}',{status:200}) };
-  class FakeXHR{open(){}send(){}addEventListener(){}}
-  vm.runInNewContext(code, { window:page, location:{origin:'https://x.com',href:'https://x.com/home'}, URL, Headers, Response, XMLHttpRequest:FakeXHR, setTimeout });
-  await page.fetch('https://x.com/i/api/graphql/hash/HomeTimeline?variables=%7B%7D');
+  const main = await loadMain({ fetch:async()=>new CountingResponse('{"data":{}}',{status:200}) });
+  main.ready();
+  await main.page.fetch('https://x.com/i/api/graphql/hash/HomeTimeline?variables=%7B%7D');
   await new Promise(r=>setTimeout(r,0));
-  assert.equal(clones, 0); assert.equal(posted, 0);
-  await page.fetch('https://x.com/i/api/graphql/hash/TweetDetail');
+  assert.equal(clones, 0); assert.equal(main.captures().length, 0);
+  await main.page.fetch('https://x.com/i/api/graphql/hash/TweetDetail');
   await new Promise(r=>setTimeout(r,0));
-  assert.equal(clones, 1); assert.equal(posted, 1);
+  assert.equal(clones, 1); assert.equal(main.captures().length, 1);
 });
 
 test('erros de download viram mensagens claras e não prometem reprocessamento inexistente', () => {
@@ -171,6 +171,8 @@ test('diagnóstico oculta cookies de sessão do X escritos em texto livre', () =
 
 test('botão confere visibilidade e tamanho antes de salvar', async () => {
   const code = await source('content.js');
-  assert.match(code, /trackVisibility:true/);
-  assert.match(code, /if\(!normalSize\(btn\)\|\|!\(await confirmVisible\(btn\)\)\)/);
+  assert.match(code, /if\(!looksGenuine\(btn,event\)\)\{notify\(NOT_VISIBLE\);return;\}/);
+  assert.match(code, /document\.elementFromPoint\(x,y\)/);
+  assert.match(code, /return opacity>=0\.9;/);
+  assert.doesNotMatch(code, /trackVisibility/, 'IntersectionObserver v2 marks every button on the 2026 X layout as hidden');
 });

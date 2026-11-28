@@ -1,12 +1,12 @@
 # Política de privacidade
 
-Versão referente à extensão 1.1.0. Projeto independente de exportação local de posts e artigos do X.
+Versão referente à extensão 1.1.1. Projeto independente de exportação local de posts e artigos do X.
 
 ## Finalidade e dados tratados
 
 A extensão prepara arquivos locais a pedido do usuário. Para isso, observa respostas de conteúdo recebidas pela página do X e processa texto, autores e nomes de perfil, identificadores de posts, datas, links, métricas, artigos, mídias, texto alternativo e relações entre posts. Esses dados podem conter informações pessoais presentes nas publicações.
 
-A observação se limita a uma lista fixa de operações de conteúdo de posts individuais, como as usadas pela página de um post e por artigos. Respostas da timeline, de buscas e de perfis não são lidas.
+A observação se limita a uma lista fixa de operações de conteúdo de posts individuais, como as usadas pela página de um post e por artigos. Elas podem chegar pela rede ou já embutidas no HTML da página do post. Respostas da timeline, de buscas e de perfis não são lidas.
 
 O armazenamento local do Chrome mantém:
 

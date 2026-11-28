@@ -2,8 +2,12 @@
 
 ## Fluxo
 
-1. `extension/main.js`, no contexto MAIN, observa respostas de operações de conteúdo feitas pela página do X. A operação é decidida pela URL antes de qualquer cópia da resposta. Não inicia chamadas próprias à API do site.
-2. `content.js`, no contexto isolado, encaminha os dados e fornece as ações manuais. O botão só aceita clique real do usuário.
+1. `extension/main.js`, no contexto MAIN, observa os dados de posts que a página do X recebe. Não inicia chamadas próprias à API do site. Há dois caminhos:
+   - **Rede:** `fetch`/XHR para `x.com/i/api/graphql/…` (site antigo) ou `api.x.com/graphql/…` (site de 2026). A operação é decidida pela URL antes de qualquer cópia da resposta.
+   - **HTML da página (site de 2026, feito com TanStack Start):** os resultados chegam em scripts `{kind:"Result.Ok",value:"<JSON>"}` que se apagam sozinhos. Um `MutationObserver` lê o texto desses scripts e decodifica o JSON sem executar nada. Só segue o que é conteúdo de um post (`TweetDetail` e `TweetResultByRestId`).
+
+   O que é capturado antes de o `content.js` carregar espera numa fila até o aviso `RELAY_READY`.
+2. `content.js`, no contexto isolado, encaminha os dados e fornece as ações manuais. O botão só aceita clique real e visível do usuário.
 3. `background.js` valida cada mensagem pelo remetente e pelo conteúdo (`core/messages.js`). Normaliza o conteúdo, persiste trabalhos, acompanha os downloads e apaga as mídias temporárias ao fim. Também fecha o documento offscreen quando não há trabalho.
 4. `offscreen.js` obtém as mídias permitidas e prepara HTML/Markdown, processando um trabalho por vez. Para vídeos HLS, carrega o FFmpeg sob demanda e executa o remux local em worker.
 5. `core/` reúne normalização, renderização, IndexedDB, nomes, segurança, contratos de mensagens e HLS.

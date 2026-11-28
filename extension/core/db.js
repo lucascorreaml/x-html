@@ -1,5 +1,6 @@
 const DB_NAME='x-arquivo-v1';
 import { reserveBase } from './names.js';
+import { mergeCaptured } from './model.js';
 const DB_VERSION=1;
 const STORES=['posts','jobs','assets','names','settings','rates','diagnostics','downloads'];
 export const LIMITS=Object.freeze({posts:2000,diagnostics:200,jobs:50});
@@ -40,7 +41,7 @@ export async function storeCaptured(posts,meta={}){
   const observedAt=meta.observedAt||new Date().toISOString();
   await transaction(['posts','rates','diagnostics'],'readwrite',tx=>{
     const ps=tx.objectStore('posts');
-    for(const p of posts)ps.put({...p,id:p.id,observedAt,operation:meta.operation||''});
+    for(const p of posts){const fresh={...p,id:p.id,observedAt,operation:meta.operation||''};const old=ps.get(p.id);old.onsuccess=()=>ps.put(mergeCaptured(old.result,fresh));}
     if(meta.rate)tx.objectStore('rates').put({...meta.rate,id:meta.rate.operation||meta.operation||'unknown',observedAt});
     if(meta.diagnostic){const ds=tx.objectStore('diagnostics');ds.put({...meta.diagnostic,id:crypto.randomUUID(),at:new Date().toISOString()});trimOldest(ds,LIMITS.diagnostics,'at');}
     if(posts.length)trimOldest(ps,LIMITS.posts,'observedAt',100);
