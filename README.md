@@ -1,64 +1,104 @@
 # X-HTML
 
+[![Source checks](https://github.com/lucascorreaml/x-html/actions/workflows/ci.yml/badge.svg)](https://github.com/lucascorreaml/x-html/actions/workflows/ci.yml)
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](LICENSE)
+
 ![Ícone X-HTML](extension/icons/icon-128.png)
 
-Extensão Chrome Manifest V3 para salvar manualmente conteúdo que você abriu no X. O processamento acontece no navegador; os arquivos ficam na pasta de downloads configurada no Chrome, dentro de `X/`.
+Extensão Chrome (Manifest V3) para salvar manualmente, no seu computador, posts e artigos que você abriu no X. Todo o processamento acontece no navegador. Os arquivos vão para a pasta de downloads do Chrome, dentro de `X/`.
 
 O projeto é independente e não tem afiliação com X Corp. Use a extensão apenas para conteúdo que você pode acessar e arquivar. Os direitos sobre os conteúdos continuam com seus respectivos titulares.
 
-## Recursos
+## Formatos
 
-- **HTML único:** texto, imagens e vídeos disponíveis incorporados, sem carregar recursos externos ao abrir o arquivo. Links externos continuam clicáveis.
-- **Markdown:** metadados YAML e mídias em uma pasta relativa ao documento.
-- **Só mídias:** arquivos de imagem, GIF em MP4 e vídeos disponíveis.
-- Artigos com títulos, listas, estilos, links, códigos, divisórias e posts incorporados já carregados pelo X.
-- Ações pelo botão no post aberto, popup, menu de contexto e atalho `Alt+Shift+S`, com aviso na própria página.
-- Lista dos salvamentos recentes no popup, com **Tentar de novo** para os que falharam.
-- Nomes legíveis, controle de colisões e substituição por identidade do post.
+| Formato | O que gera | Onde fica |
+|---|---|---|
+| **HTML único** | Um arquivo com texto, imagens e vídeos embutidos. Abre sem internet e não carrega nada de fora; os links externos continuam clicáveis. | `X/autor_titulo.html` |
+| **Markdown e mídias** | Um `.md` com metadados YAML e uma pasta com as mídias, referenciadas por caminho relativo. | `X/autor_titulo.md` e `X/autor_titulo_midias/` |
+| **Só as mídias** | Imagens, GIFs (em MP4) e vídeos disponíveis. | `X/autor_titulo.jpg`, ou `X/autor_titulo_01.mp4`, `_02`… quando há mais de uma |
+
+Também funciona com **artigos** do X (títulos, listas, estilos, links, blocos de código, divisórias e posts incorporados já carregados pelo X) e com **threads** do mesmo autor. Os nomes de arquivo são legíveis. Salvar de novo o mesmo post substitui o arquivo anterior; posts diferentes com o mesmo começo de texto recebem `-2`, `-3`.
 
 ## Instalar a partir do código
 
-Requisitos: **Node.js 24**, npm e Chrome **116 ou superior**. O comando de preparação baixa dependências oficiais com versão fixada e confere SHA-512; não executa scripts dos pacotes.
+Requisitos: [Git](https://git-scm.com/), **Node.js 24** com npm e Chrome **116 ou superior**. Os comandos funcionam igual no PowerShell e no terminal do macOS ou Linux.
 
 ```sh
-npm ci --ignore-scripts
+git clone https://github.com/lucascorreaml/x-html.git
+cd x-html
+npm ci --ignore-scripts   # prepara o projeto sem executar scripts de terceiros
+npm run vendor            # baixa o FFmpeg oficial com versão fixada e confere o SHA-512
+npm test                  # testes offline com dados fictícios
+npm run build             # monta a extensão em dist/extension
+```
+
+Depois, no Chrome:
+
+1. Abra `chrome://extensions`.
+2. Ative **Modo do desenvolvedor**.
+3. Clique em **Carregar sem compactação** e selecione a pasta `dist/extension`.
+4. Recarregue a aba do X.
+
+O Chrome continua lendo a extensão dessa pasta: não a mova nem apague. Não há versão na Chrome Web Store vinculada a este repositório.
+
+### Atualizar
+
+```sh
+git pull
 npm run vendor
-npm test
 npm run build
 ```
 
-1. Abra `chrome://extensions` no Chrome.
-2. Ative **Modo do desenvolvedor**.
-3. Clique em **Carregar sem compactação** e selecione `dist/extension`.
-4. Recarregue a aba do X.
-
-Para atualizar uma instalação local, reconstrua a pasta, clique em **Recarregar** na extensão e recarregue a aba do X. Não há versão publicada na Chrome Web Store vinculada a este repositório nesta etapa.
+Em `chrome://extensions`, clique em **Recarregar** na X-HTML e recarregue a aba do X.
 
 ## Usar
 
-Abra o post ou artigo no X e aguarde carregar. Escolha o formato no popup e use **Salvar post atual** ou o botão **Salvar** que aparece junto aos posts dessa página. Na timeline o botão não aparece: os dados de um post só chegam quando ele é aberto. O atalho pode ser alterado em `chrome://extensions/shortcuts`.
+1. Abra o post ou artigo no X e aguarde carregar.
+2. No ícone da extensão, escolha o formato. A escolha fica salva para as próximas vezes.
+3. Salve de um destes jeitos:
+   - botão **Salvar**, que aparece junto aos posts da página aberta;
+   - **Salvar post atual**, no popup;
+   - atalho `Alt+Shift+S`, que pode ser trocado em `chrome://extensions/shortcuts`;
+   - botão direito sobre um link de post › **Salvar post no X-HTML**.
 
-Em **Avançado**, no popup, ficam **Exportar diagnóstico**, a permissão opcional para gravações de Spaces e **Apagar dados locais**.
+O popup mostra os salvamentos recentes e o andamento de cada um. Os que falharam têm o motivo ao lado e o botão **Tentar de novo**. Em **Avançado** ficam **Exportar diagnóstico**, a permissão opcional para gravações de Spaces (experimental) e **Apagar dados locais**.
 
-O destino usa a pasta de downloads do seu Chrome: `X/autor_titulo.html`, `X/autor_titulo.md` e, no Markdown, `X/autor_titulo_midias/`. Não há caminho de usuário fixo. A preferência do Chrome para perguntar onde salvar pode prevalecer. O caminho efetivo é conferido após o Chrome informar o destino; caminhos com mais de 240 caracteres são sinalizados como falha.
+Na timeline o botão **Salvar** não aparece: o X só entrega os dados completos de um post quando ele é aberto. O salvamento é sempre manual; a extensão não mantém biblioteca nem serviço em nuvem.
 
-O salvamento é sempre manual. A extensão não mantém biblioteca nem serviço em nuvem.
+## Problemas comuns
+
+| O que aparece | O que fazer |
+|---|---|
+| O botão **Salvar** não aparece | Ele só aparece na página do post (endereço com `/status/`). Se você acabou de instalar ou atualizar a extensão, recarregue a aba do X. |
+| "O X ainda não entregou os dados deste post" | Abra o post, espere carregar por completo e tente de novo. |
+| "Não foi possível confirmar que o botão estava visível" | Role a página até o botão ficar inteiro na tela, ou use o popup ou `Alt+Shift+S`. É uma proteção contra cliques disfarçados. |
+| "A extensão foi atualizada ou recarregada" | Recarregue a aba do X. |
+| Vídeo falha com mensagem sobre o FFmpeg | Rode `npm run vendor` e `npm run build` e clique em **Recarregar** na extensão. |
+| "O Chrome alterou o nome ou o destino do arquivo" | A opção do Chrome que pergunta onde salvar cada arquivo (Configurações › Downloads) pode trocar o destino. Desative-a ou mantenha o nome sugerido. Caminhos com mais de 240 caracteres também são sinalizados. |
+| Outro erro que você quer relatar | Use **Avançado › Exportar diagnóstico**, revise o arquivo (ele não tem cookies nem tokens) e abra uma [Issue](https://github.com/lucascorreaml/x-html/issues). |
+
+A extensão depende do formato interno dos dados do X, que pode mudar sem aviso. Veja as [limitações conhecidas](docs/LIMITACOES.md).
 
 ## Privacidade
 
-A extensão observa só as respostas de conteúdo de posts individuais que o próprio X já carregou; timeline, buscas e perfis ficam de fora. Mantém cache local de até 2.000 posts, os nomes dos arquivos e o histórico dos últimos salvamentos. As mídias temporárias são apagadas ao fim de cada salvamento. A extensão não roda em janelas anônimas. Não envia esses dados ao desenvolvedor, não usa analytics e não lê cookies ou cabeçalhos de autenticação. Ao buscar mídias, o navegador se conecta aos servidores de mídia autorizados.
+- Observa só as respostas de conteúdo de posts individuais que o próprio X já carregou; timeline, buscas e perfis ficam de fora.
+- Guarda no navegador um cache de até 2.000 posts, os nomes dos arquivos e o histórico dos últimos salvamentos. As mídias temporárias são apagadas ao fim de cada salvamento.
+- Não envia nada ao desenvolvedor, não usa analytics e não lê cookies nem cabeçalhos de autenticação. Ao buscar mídias, o navegador se conecta só aos servidores de mídia do X.
+- Não roda em janelas anônimas.
+- **Apagar dados locais** limpa o armazenamento da extensão sem tocar nos arquivos baixados. Remover a extensão também apaga esse armazenamento; os arquivos baixados você apaga separadamente.
 
-Leia a [política de privacidade](PRIVACY.md), a [justificativa das permissões](docs/PERMISSOES.md) e as [limitações](docs/LIMITACOES.md). Diagnósticos são locais: revise-os antes de compartilhá-los. **Apagar dados locais** limpa o armazenamento da extensão sem tocar nos arquivos baixados. Remover a extensão elimina seus dados de armazenamento no Chrome; os arquivos baixados precisam ser apagados separadamente.
+Detalhes na [política de privacidade](PRIVACY.md) e na [justificativa das permissões](docs/PERMISSOES.md).
 
 ## Desenvolvimento e distribuição
 
 ```sh
 npm test                 # testes offline com dados fictícios
 npm run audit:public     # verificações automatizadas do conteúdo público
+npm run build            # monta dist/extension
 npm run release:source   # ZIP de fonte com lista explícita de inclusão
 ```
 
-O ZIP de fonte fica em `release/`. Ele inclui código, testes e documentação; não inclui dependências baixadas, capturas de sessão, artigos reais ou dados pessoais de desenvolvimento. O build da extensão fica separado em `dist/extension`.
+A CI do GitHub roda os mesmos passos a cada envio. O ZIP de fonte fica em `release/` com o hash SHA-256 ao lado. Ele inclui código, testes e documentação; não inclui dependências baixadas, capturas de sessão, artigos reais ou dados pessoais de desenvolvimento.
 
 - [Arquitetura e build](docs/DESENVOLVIMENTO.md)
 - [Como contribuir](CONTRIBUTING.md)
