@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFile as readText } from 'node:fs/promises';
 import vm from 'node:vm';
 import { postCss,articleCss } from '../extension/core/styles.js';
+import { loadMain } from './fixtures/main-sandbox.mjs';
 
 test('manifest limita domínios e mantém host de gravações opcional', async()=>{
   const m=JSON.parse(await readFile(new URL('../extension/manifest.json',import.meta.url),'utf8'));
@@ -29,11 +30,9 @@ test('script de conteúdo não duplica botões ao observar mutations no próprio
 });
 
 test('interceptador reconhece GraphQL quando o nome da operação encerra o pathname',async()=>{
-  const source=await readText(new URL('../extension/main.js',import.meta.url),'utf8');let posted;
-  const page={__xArquivoObserver:false,postMessage:value=>{posted=value;},fetch:async()=>new Response('{"data":{"ok":true}}',{status:200,headers:{'x-rate-limit-remaining':'19'}})};
-  class FakeXHR{open(){}send(){}addEventListener(){}}
-  const context={window:page,location:{origin:'https://x.com',href:'https://x.com/home'},URL,Headers,Response,XMLHttpRequest:FakeXHR,setTimeout,clearTimeout};
-  vm.runInNewContext(source,context);await page.fetch('https://x.com/i/api/graphql/hash/TweetDetail?variables=%7B%7D');await new Promise(r=>setTimeout(r,0));
+  const main=await loadMain({fetch:async()=>new Response('{"data":{"ok":true}}',{status:200,headers:{'x-rate-limit-remaining':'19'}})});
+  main.ready();await main.page.fetch('https://x.com/i/api/graphql/hash/TweetDetail?variables=%7B%7D');await new Promise(r=>setTimeout(r,0));
+  const [posted]=main.captures();
   assert.equal(posted?.payload?.operation,'TweetDetail');
   assert.equal(posted?.payload?.rate?.['x-rate-limit-remaining'],'19');
 });

@@ -1,5 +1,24 @@
 # Histórico
 
+## 1.1.1
+
+O X trocou o site em novembro de 2026, e a extensão parou de reconhecer os posts ("O X ainda não entregou os dados deste post") e de mostrar o botão **Salvar**. Mudou o seguinte no X:
+
+- os dados do post agora chegam embutidos no HTML da página;
+- as consultas foram para `api.x.com`;
+- os posts ganharam um formato novo;
+- o marcador `data-testid="tweet"` sumiu.
+
+O que a extensão faz agora:
+
+- Lê os dados que o X embute na página do post. São trechos de script que se apagam sozinhos; nenhum código da página é executado.
+- Reconhece as consultas em `api.x.com/graphql/…`, além de `x.com/i/api/graphql/…`.
+- Entende o formato novo dos posts (`details`, `counts`, `media_entities2`, `url_entities`, `quoted_tweet_results`, `reply_to_results`) sem deixar de aceitar o antigo.
+- Encontra os posts como `<article>` com barra de ações, com ou sem o marcador antigo.
+- Segura numa fila curta o que é capturado antes de o script de repasse carregar.
+- **Artigos:** o corpo vem numa consulta própria (`ArticleByTweetId`), que traz só o artigo e chega no meio das outras. A extensão reconhece essa resposta e a junta com o post completo, em qualquer ordem; uma cópia do post sem o corpo não apaga mais o corpo já capturado. Também lê o formato novo do conteúdo (`content_state` com `entity_map`, `entity_ranges` e `inline_style_ranges`) e a capa em `cover_media_results`.
+- Refaz a proteção do botão contra clique disfarçado. O IntersectionObserver v2 considerava invisível todo botão do X novo; a checagem agora usa o ponto do clique, o tamanho, a opacidade e a cor do botão.
+
 ## 1.1.0
 
 Correções:

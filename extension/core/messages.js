@@ -1,7 +1,7 @@
 // Contracts for messages that cross a trust boundary (page -> content script -> worker -> offscreen).
 // Everything here is pure so it can be tested without Chrome.
 
-export const CAPTURE_OPERATIONS = Object.freeze(['TweetDetail','TweetResultByRestId','TweetResultsByRestIds','TweetResultsById','TweetResultById','ArticleResultByRestId','AudioSpaceById','BroadcastQuery']);
+export const CAPTURE_OPERATIONS = Object.freeze(['TweetDetail','TweetResultByRestId','TweetResultsByRestIds','TweetResultsById','TweetResultById','ArticleResultByRestId','ArticleByTweetId','AudioSpaceById','BroadcastQuery']);
 const captureOperations = new Set(CAPTURE_OPERATIONS);
 
 export const FORMATS = Object.freeze(['html','markdown','media']);
