@@ -74,6 +74,15 @@ function articleFrom(x) {
 // and an article-only partial only contributes its article to a full post.
 const blockCount = p => p?.article?.blocks?.length || 0;
 export function mergeCaptured(previous, next) {
+  // X also sends reduced copies of a post, without the conversation id, author replied to and other fields.
+  // Whatever the order of arrival, a reduced copy never replaces a complete one.
+  if (previous?.conversationId && next && !next.conversationId && !next.articleOnly) return { ...previous, observedAt: next.observedAt || previous.observedAt };
+  const merged = mergeArticle(previous, next);
+  // A copy that came without the conversation (TweetResultByRestId) says nothing about the thread around the post.
+  if (previous?.inConversation && merged !== previous && !next?.inConversation) return { ...merged, inConversation: true, threadMore: Boolean(previous.threadMore) };
+  return merged;
+}
+function mergeArticle(previous, next) {
   if (next?.articleOnly) {
     if (!previous || previous.articleOnly) return blockCount(previous) > blockCount(next) ? previous : next;
     if (blockCount(previous) >= blockCount(next)) return previous;
@@ -84,6 +93,15 @@ export function mergeCaptured(previous, next) {
   return { ...next, article: { ...previous.article, ...(next.article ? { title: next.article.title || previous.article.title } : {}) } };
 }
 
+// Short links and their targets. A long post keeps them beside its full text (note_tweet), where the usual lists are empty.
+function linksFrom(x) {
+  const note = x?.note_tweet?.note_tweet_results?.result?.entity_set?.urls;
+  const usual = Array.isArray(x?.url_entities) ? x.url_entities : x?.legacy?.entities?.urls;
+  const seen = new Set();
+  return [...arr(note), ...arr(usual)].map(e => ({ url:e?.url || '', expandedUrl:e?.expanded_url || e?.expandedUrl || '', displayUrl:e?.display_url || '' }))
+    .filter(e => !seen.has(e.url || e.expandedUrl) && seen.add(e.url || e.expandedUrl));
+}
+
 export function normalizeTweet(input) {
   const x = unwrap(input);
   const l = obj(x?.legacy), counts = obj(x?.counts), details = obj(x?.details);
@@ -91,8 +109,7 @@ export function normalizeTweet(input) {
   const ids = arr(x.edit_control?.edit_control_initial?.edit_tweet_ids || x.edit_control?.edit_tweet_ids).map(String);
   const id = String(x.rest_id);
   const stableId = ids[0] || id;
-  const urlSource = Array.isArray(x.url_entities) ? x.url_entities : arr(l.entities?.urls);
-  const entities = urlSource.map(e => ({ url:e.url || '', expandedUrl:e.expanded_url || e.expandedUrl || '', displayUrl:e.display_url || '' }));
+  const entities = linksFrom(x);
   const videoLike = rawMediaOf(x).find(m => m?.type === 'animated_gif');
   const createdAt = l.created_at || (Number.isFinite(details.created_at_ms) ? new Date(details.created_at_ms).toISOString() : '');
   const count = key => Number(counts[key] ?? l[key] ?? 0);
@@ -104,13 +121,14 @@ export function normalizeTweet(input) {
     return choices.length ? { choices, endAt:get('end_datetime_utc') || '', final:get('counts_are_final') === 'true' } : null;
   })();
   const quoteRaw=unwrap(x.quoted_status_result?.result || x.quoted_tweet_results?.result);
-  const quote=isPostShape(quoteRaw)?{id:String(quoteRaw.rest_id),text:textOf(quoteRaw),author:authorOf(quoteRaw),media:mediaFrom(quoteRaw)}:null;
+  const quote=isPostShape(quoteRaw)?{id:String(quoteRaw.rest_id),text:textOf(quoteRaw),entities:linksFrom(quoteRaw),author:authorOf(quoteRaw),media:mediaFrom(quoteRaw)}:null;
   const cardValues=arr(x.card?.legacy?.binding_values);
   const cardValue=key=>cardValues.find(v=>v.key===key)?.value?.string_value||'';
-  const card=cardValues.length?{url:cardValue('card_url')||cardValue('vanity_url'),title:cardValue('title'),description:cardValue('description'),domain:cardValue('domain')||cardValue('vanity_url'),image:cardValue('thumbnail_image_large')||cardValue('thumbnail_image_original')}:null;
+  const cardUrl=cardValue('card_url');
+  const card=cardValues.length?{url:entities.find(e=>e.url&&e.url===cardUrl)?.expandedUrl||cardUrl||cardValue('vanity_url'),title:cardValue('title'),description:cardValue('description'),domain:cardValue('domain')||cardValue('vanity_url'),image:cardValue('thumbnail_image_large')||cardValue('thumbnail_image_original')}:null;
   const pivot = x.birdwatch_pivot;
   const noteText = pivot?.subtitle?.text || '';
-  return { id, stableId, revisionIds:ids.length ? ids : [id], edited:ids.length > 1 && id !== stableId, text:textOf(x), createdAt, conversationId:String(l.conversation_id_str || id), replyToId:String(l.in_reply_to_status_id_str || x.reply_to_results?.rest_id || ''), author:authorOf(x), entities, media:mediaFrom(x).map(m => videoLike && m.type === 'video' ? {...m,type:'animated_gif'} : m), quote, card, article:articleFrom(x), poll, communityNote:pivot ? { text:noteText, entities:arr(pivot.subtitle?.entities).map(e => ({ expandedUrl:e.ref?.expandedUrl || e.ref?.expanded_url || e.ref?.url || '', text:e.ref?.title || e.ref?.url || '' })), title:pivot.title?.text || '' } : null, metrics:{ replies:count('reply_count'), retweets:count('retweet_count'), likes:count('favorite_count'), views:Number(x.views?.count||0) }, sensitive:Boolean(l.possibly_sensitive), provenance:{ typename:x.__typename || '', legacyText:Boolean(l.full_text), detailsText:Boolean(details.full_text), noteText:Boolean(x.note_tweet?.note_tweet_results?.result?.text) } };
+  return { id, stableId, revisionIds:ids.length ? ids : [id], edited:ids.length > 1 && id !== stableId, text:textOf(x), createdAt, conversationId:String(l.conversation_id_str || ''), replyToId:String(l.in_reply_to_status_id_str || x.reply_to_results?.rest_id || ''), replyToUserId:String(l.in_reply_to_user_id_str || x.reply_to_user_results?.rest_id || x.reply_to_user_results?.result?.rest_id || ''), author:authorOf(x), entities, media:mediaFrom(x).map(m => videoLike && m.type === 'video' ? {...m,type:'animated_gif'} : m), quote, card, article:articleFrom(x), poll, communityNote:pivot ? { text:noteText, entities:arr(pivot.subtitle?.entities).map(e => ({ expandedUrl:e.ref?.expandedUrl || e.ref?.expanded_url || e.ref?.url || '', text:e.ref?.title || e.ref?.url || '' })), title:pivot.title?.text || '' } : null, metrics:{ replies:count('reply_count'), retweets:count('retweet_count'), likes:count('favorite_count'), views:Number(x.views?.count||0) }, sensitive:Boolean(l.possibly_sensitive), provenance:{ typename:x.__typename || '', legacyText:Boolean(l.full_text), detailsText:Boolean(details.full_text), noteText:Boolean(x.note_tweet?.note_tweet_results?.result?.text) } };
 }
 
 // ArticleByTweetId (2026) answers {rest_id, result:{article, core}}: the article body without text, dates or
@@ -123,7 +141,27 @@ function collectArticleOnly(root, out = []) {
   return out;
 }
 function articleOnlyPost(id, raw) {
-  return { id, stableId:id, revisionIds:[id], edited:false, text:'', createdAt:'', conversationId:id, replyToId:'', author:authorOf(raw), entities:[], media:[], quote:null, card:null, article:articleFrom(raw), poll:null, communityNote:null, metrics:{ replies:0, retweets:0, likes:0, views:0 }, sensitive:false, articleOnly:true, provenance:{ typename:raw.__typename || '', legacyText:false, detailsText:false, noteText:false } };
+  return { id, stableId:id, revisionIds:[id], edited:false, text:'', createdAt:'', conversationId:'', replyToId:'', author:authorOf(raw), entities:[], media:[], quote:null, card:null, article:articleFrom(raw), poll:null, communityNote:null, metrics:{ replies:0, retweets:0, likes:0, views:0 }, sensitive:false, articleOnly:true, provenance:{ typename:raw.__typename || '', legacyText:false, detailsText:false, noteText:false } };
+}
+
+// X groups an author's consecutive replies in one module and ends it with a "ShowMore" cursor when posts are missing
+// (30 per page). Returns the ids of the last loaded post of each such module.
+function truncatedThreadEnds(root, out = new Set()) {
+  if (!root || typeof root !== 'object') return out;
+  for (const [key, value] of Object.entries(root)) {
+    if (NESTED_KEYS.includes(key)) continue;
+    if ((key === 'items' || key === 'module_items' || key === 'moduleItems') && Array.isArray(value)) {
+      const posts = collectTweetObjects(value), authors = new Set(posts.map(p => authorOf(p).id));
+      if (posts.length && authors.size === 1 && hasShowMore(value)) out.add(String(posts[posts.length - 1].rest_id));
+    }
+    truncatedThreadEnds(value, out);
+  }
+  return out;
+}
+function hasShowMore(v, depth = 0) {
+  if (!v || typeof v !== 'object' || depth > 8) return false;
+  if ((v.cursor_type || v.cursorType) === 'ShowMore') return true;
+  return Object.entries(v).some(([k, x]) => !NESTED_KEYS.includes(k) && k !== 'tweet_results' && hasShowMore(x, depth + 1));
 }
 
 export function parseResponse(response, {operation=''} = {}) {
@@ -131,13 +169,20 @@ export function parseResponse(response, {operation=''} = {}) {
   const posts = [], unavailable = [], seen = new Set();
   for (const raw of collectTweetObjects(root)) {
     const p = normalizeTweet(raw);
-    if (p && !seen.has(p.id)) { seen.add(p.id); posts.push(p); }
+    if (!p) continue;
+    if (!seen.has(p.id)) { seen.add(p.id); posts.push(p); continue; }
+    const at = posts.findIndex(x => x.id === p.id);
+    posts[at] = mergeCaptured(posts[at], p);
   }
   for (const { id, raw } of collectArticleOnly(root)) {
     const partial = articleOnlyPost(id, raw);
     if (!partial.article) continue;
     const at = posts.findIndex(p => p.id === id);
     if (at >= 0) posts[at] = mergeCaptured(posts[at], partial); else if (!seen.has(id)) { seen.add(id); posts.push(partial); }
+  }
+  if (root?.data?.threaded_conversation_with_injections_v2) {
+    const ends = truncatedThreadEnds(root.data.threaded_conversation_with_injections_v2);
+    for (const p of posts) { p.inConversation = true; p.threadMore = ends.has(p.id); }
   }
   const visit = (x, inheritedId = '') => {
     if (!x || typeof x !== 'object') return;
@@ -179,18 +224,50 @@ export function chooseVariant(media) {
   return [...vs].sort((a,b) => Number(b.bitrate||0)-Number(a.bitrate||0))[0];
 }
 
-export function collectThread(posts, focalId) {
+// Post ids are 64-bit decimal strings that grow with time.
+const byId = (a, b) => a.id.length - b.id.length || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+// A thread is every post of one author that answers only that same author, starting at the first one. It is a tree:
+// some authors chain the posts, others answer their own first post several times. Reading order is depth first.
+// - posts: the thread in reading order; always contains the requested post.
+// - known: the conversation around the post was captured (otherwise a lone post may still belong to a thread).
+// - missingStart: the first captured post answers an earlier post of the same author that was not captured.
+// - moreAfter: id of the post after which X announced more posts that were not loaded, or ''.
+export function threadOf(posts, focalId) {
   const focal = posts.find(p => p.id === focalId);
-  if (!focal) return [];
-  const same = posts.filter(p => p.conversationId === focal.conversationId && p.author?.id && p.author.id === focal.author.id);
-  const map = new Map(same.map(p => [p.id,p]));
+  if (!focal) return { posts: [], known: false, missingStart: false, moreAfter: '' };
+  const conversationOf = p => p.conversationId || p.id;
+  const same = posts.filter(p => conversationOf(p) === conversationOf(focal) && p.author?.id && p.author.id === focal.author?.id);
+  const map = new Map(same.map(p => [p.id, p]));
   let root = focal;
-  const seen = new Set();
-  while (root.replyToId && map.has(root.replyToId) && !seen.has(root.id)) { seen.add(root.id); root = map.get(root.replyToId); }
-  const ordered = [], used = new Set();
-  while (root && !used.has(root.id)) {
-    used.add(root.id); ordered.push(root);
-    root = same.find(p => p.replyToId === root.id && !used.has(p.id));
+  const climbed = new Set([root.id]);
+  while (root.replyToId && map.has(root.replyToId) && !climbed.has(root.replyToId)) { root = map.get(root.replyToId); climbed.add(root.id); }
+  const children = new Map();
+  for (const p of same) if (p.replyToId && p.replyToId !== p.id) children.set(p.replyToId, [...(children.get(p.replyToId) || []), p]);
+  const ordered = [], used = new Set(), stack = [root];
+  while (stack.length) {
+    const p = stack.pop();
+    if (used.has(p.id)) continue;
+    used.add(p.id); ordered.push(p);
+    stack.push(...(children.get(p.id) || []).sort(byId).reverse());
   }
-  return ordered;
+  const open = ordered.find(p => p.threadMore && !(children.get(p.id) || []).length);
+  return {
+    posts: ordered,
+    known: Boolean(focal.inConversation),
+    missingStart: Boolean(root.replyToId && root.replyToUserId && root.replyToUserId === root.author?.id),
+    moreAfter: open?.id || ''
+  };
+}
+
+export const collectThread = (posts, focalId) => threadOf(posts, focalId).posts;
+
+// What a save of `focalId` exports. Articles are exported alone: their body is the document.
+// incomplete: '' | 'end' (X announced more posts) | 'start' | 'unknown' (conversation never captured).
+export function exportScope(posts, focalId, wantThread = true) {
+  const thread = threadOf(posts, focalId), focal = thread.posts.find(p => p.id === focalId);
+  if (!focal) return { posts: [], incomplete: '', moreAfter: '', known: false };
+  if (!wantThread || focal.article) return { posts: [focal], incomplete: '', moreAfter: '', known: true };
+  const incomplete = thread.moreAfter ? 'end' : thread.missingStart ? 'start' : thread.known ? '' : 'unknown';
+  return { posts: thread.posts, incomplete, moreAfter: thread.moreAfter, known: thread.known };
 }

@@ -1,5 +1,26 @@
 # Histórico
 
+## 1.2.0
+
+Threads:
+
+- Nova opção **Salvar a thread inteira** no popup, ligada por padrão. Vale para HTML, Markdown e Só mídias, a partir de qualquer post da thread.
+- A thread reúne todos os posts do autor que respondem só a ele mesmo, na ordem de leitura, inclusive quando ele responde várias vezes ao próprio primeiro post. Respostas de outras pessoas ficam de fora.
+- Threads longas: o X entrega 30 posts por vez. Ao salvar, a extensão aciona o botão "Mostrar respostas" da própria página até completar a thread (até cerca de 600 posts).
+- O arquivo se chama `autor_titulo_thread` e não substitui o de um post salvo sozinho.
+- O arquivo, o aviso na página e o popup dizem quantos posts entraram e avisam quando falta parte.
+
+Correções na captura, que faziam sair só o primeiro post ou nenhum:
+
+- O X mudou de novo o invólucro dos dados embutidos na página (`{kind:"Result.Ok"}` virou `{kind:0}`). A leitura não depende mais dele.
+- A conversa é grande e chega em pedaços pela rede; a extensão lia o trecho antes de ele estar completo e o perdia. Agora lê só trechos completos.
+- Salvar logo depois de abrir o post espera a conversa chegar, por até 5 segundos.
+- O X também envia cópias reduzidas do post, sem os dados da conversa. Elas não substituem mais a cópia completa.
+
+Links:
+
+- Em posts longos, os links do texto saíam crus (`https://t.co/…`). Agora mostram e abrem o endereço real, assim como em posts citados e nos cartões de link.
+
 ## 1.1.3
 
 - No HTML, o vídeo não carregava quando se clicava no botão de play da barra de controles; só tocava com um clique no meio da imagem. Os controles do navegador não avisam a página do clique, e o vídeo só era montado depois de um clique. Agora o vídeo é montado assim que chega perto da tela, antes de qualquer clique, e os controles do navegador funcionam normalmente. A página não dispara mais o play por conta própria, o que evitava conflito com o play/pausa do navegador. A duração aparece nos controles assim que o vídeo é montado.

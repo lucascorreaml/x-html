@@ -3,7 +3,7 @@ import { postCss, articleCss } from './styles.js';
 import { entityEntries,atomicContent,fencedCode,inferredLinks } from './article.js';
 
 // Os arquivos de estilo são cópias byte a byte do CSS dos gabaritos entregues.
-const titleOf = p => p.article?.title || (p.text || '').split(/\s+/).slice(0,12).join(' ') || 'Post no X';
+const titleOf = p => p.article?.title || (p.text || '').replace(/https:\/\/t\.co\/\w+/g,' ').trim().split(/\s+/).slice(0,12).join(' ') || 'Post no X';
 const date = value => { const d=new Date(value); return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(d); };
 // Element ids feed a querySelector in the offline loader: keep them to a safe alphabet.
 const domId=value=>String(value??'').replace(/[^a-zA-Z0-9_-]/g,'');
@@ -48,7 +48,8 @@ function author(p, assets=new Map(), showAvatar=true) {
 
 function postHTML(p, assets, index, markers=false, thread=false) {
   const link=safeLink(p.url || `https://x.com/${encodeURIComponent(p.author?.handle||'i')}/status/${encodeURIComponent(p.id)}`);
-  const text=linkify(p.text,p.entities,escapeHTML,l=>`<a href="${escapeHTML(l.href)}">${escapeHTML(l.label)}</a>`).replace(/\n/g,'<br>');
+  const linked=x=>linkify(x.text,x.entities,escapeHTML,l=>`<a href="${escapeHTML(l.href)}">${escapeHTML(l.label)}</a>`).replace(/\n/g,'<br>');
+  const text=linked(p);
   const media=(p.media||[]).map(m=>{
     const asset=assets.get(m.id); const alt=escapeHTML(m.alt||'');
     if (asset?.data && m.type==='photo') return `<figure><img alt="${alt}" src="data:${escapeHTML(asset.mime||'image/jpeg')};base64,${Array.isArray(asset.data)?asset.data.join(''):asset.data}"></figure>`;
@@ -59,7 +60,7 @@ function postHTML(p, assets, index, markers=false, thread=false) {
   }).join('');
   const poll=p.poll ? (()=>{const choices=p.poll.choices.map(c=>({...c,votes:Math.max(0,Number(c.votes)||0)})),total=choices.reduce((n,c)=>n+c.votes,0),top=Math.max(0,...choices.map(c=>c.votes));return `<section class="poll">${choices.map(c=>{const percent=total?Math.round(c.votes*100/total):0;return `<div class="opt${c.votes===top?' win':''}"><div class="bar" style="width:${percent}%"></div><span>${escapeHTML(c.label)}</span><span>${percent}%</span></div>`;}).join('')}<div class="pollfoot">${total.toLocaleString('pt-BR')} votos · ${p.poll.final?'Resultados finais':'Na data da captura'}</div></section>`;})() : '';
   const note=p.communityNote?`<aside class="note"><strong>Nota da Comunidade</strong><p>${escapeHTML(p.communityNote.text)}</p>${p.communityNote.entities.map(e=>{const u=safeLink(e.expandedUrl);return u?`<a href="${escapeHTML(u)}">${escapeHTML(e.text||u)}</a>`:''}).join(' ')}</aside>`:'';
-  const quote=p.quote?`<blockquote class="quote"><div class="qhead">${escapeHTML(p.quote.author?.name||p.quote.author?.handle||'Post citado')}</div><div class="qtext">${escapeHTML(p.quote.text||'')}</div>${(p.quote.media||[]).map((q,qi)=>{const a=assets.get(q.id);if(!a?.data)return `<span role="status">${escapeHTML(q.failure||'Mídia citada não capturada')}</span>`;if(q.type==='photo')return `<img class="qmedia" alt="${escapeHTML(q.alt||'Imagem do post citado')}" src="data:${escapeHTML(a.mime||'image/jpeg')};base64,${Array.isArray(a.data)?a.data.join(''):a.data}">`;const id=`quote-${domId(p.quote.id||index)}-${domId(q.id)}`,chunks=Array.isArray(a.data)?a.data:[a.data];return `<video class="qmedia" id="${id}" data-media-id="${escapeHTML(q.id)}" controls preload="none" playsinline${videoAttrs(assets,q.id,q.width,q.height)}></video>${chunks.map((chunk,n)=>`<script type="text/plain" id="${id}-data-${n}">${chunk}</script>`).join('')}`;}).join('')}</blockquote>`:'';
+  const quote=p.quote?`<blockquote class="quote"><div class="qhead">${escapeHTML(p.quote.author?.name||p.quote.author?.handle||'Post citado')}</div><div class="qtext">${linked(p.quote)}</div>${(p.quote.media||[]).map((q,qi)=>{const a=assets.get(q.id);if(!a?.data)return `<span role="status">${escapeHTML(q.failure||'Mídia citada não capturada')}</span>`;if(q.type==='photo')return `<img class="qmedia" alt="${escapeHTML(q.alt||'Imagem do post citado')}" src="data:${escapeHTML(a.mime||'image/jpeg')};base64,${Array.isArray(a.data)?a.data.join(''):a.data}">`;const id=`quote-${domId(p.quote.id||index)}-${domId(q.id)}`,chunks=Array.isArray(a.data)?a.data:[a.data];return `<video class="qmedia" id="${id}" data-media-id="${escapeHTML(q.id)}" controls preload="none" playsinline${videoAttrs(assets,q.id,q.width,q.height)}></video>${chunks.map((chunk,n)=>`<script type="text/plain" id="${id}-data-${n}">${chunk}</script>`).join('')}`;}).join('')}</blockquote>`:'';
   const card=p.card?`<a class="card" href="${escapeHTML(safeLink(p.card.url)||'#')}">${assets.get(`card:${p.id}`)?.data?`<img alt="${escapeHTML(p.card.title||'Imagem do link')}" src="data:${escapeHTML(assets.get(`card:${p.id}`).mime||'image/jpeg')};base64,${assets.get(`card:${p.id}`).data}">`:''}<div class="cbody"><span class="dom">${escapeHTML(p.card.domain||'')}</span><br><span class="ttl">${escapeHTML(p.card.title||p.card.url||'Link')}</span></div></a>`:'';
   const metrics=p.metrics||{};
   const avatarAsset=assets.get(`avatar:${p.author?.id}`),avatarData=avatarAsset?.data;
@@ -134,12 +135,17 @@ function documentShell({title, css, body, capturedAt, script=''}) {
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>${escapeHTML(title)}</title><style>${css}</style></head><body><main>${body}<footer class="foot">Capturado em ${escapeHTML(date(capturedAt)||capturedAt||'')}</footer></main>${script}</body></html>`;
 }
 
-export function renderHTML({post, posts, assets=new Map(), capturedAt=new Date().toISOString()}) {
+const incompleteNote={
+  end:'A thread continua no X. Aqui estão os posts que estavam carregados quando o arquivo foi salvo.',
+  start:'O começo da thread não estava carregado quando o arquivo foi salvo.',
+  unknown:'Pode haver mais posts nesta thread: o X não entregou a conversa completa.'
+};
+export function renderHTML({post, posts, assets=new Map(), capturedAt=new Date().toISOString(), incomplete=''}) {
   const list=posts?.length?posts:[post];
   const isArticle=Boolean(post?.article);
   let body;
   if(isArticle) body=`<h1>${escapeHTML(post.article.title||'Artigo no X')}</h1><div class="meta">${author(post,assets)}${escapeHTML(date(post.createdAt))}</div><p>Original: <a href="https://x.com/${encodeURIComponent(post.author?.handle||'i')}/status/${encodeURIComponent(post.id)}">X</a></p>${articleBody(post,assets)}`;
-  else body=`${list.length>1?'<p class="thread-warning" role="status">Os posts abaixo seguem a cadeia de respostas carregada pelo X. O fim da thread não foi comprovado.</p>':''}${list.map((p,i)=>postHTML(p,assets,i,false,list.length>1)).join('\n')}`;
+  else body=`${list.length>1?`<div class="meta">Thread de @${escapeHTML(list[0].author?.handle||'')} · ${list.length} posts${incompleteNote[incomplete]?`<p class="thread-warning" role="status">${incompleteNote[incomplete]}</p>`:''}</div>`:''}${list.map((p,i)=>postHTML(p,assets,i,false,list.length>1)).join('\n')}`;
   let script='';
   // Video bytes live in <script type="text/plain"> blocks and become a blob URL. The browser's own controls do not
   // report clicks to the page, so the video is attached as soon as it comes near the screen, before anyone presses
@@ -176,14 +182,15 @@ export async function* renderHTMLStream(options) {
 
 function yaml(value){return `"${String(value??'').replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\r?\n/g,'\\n')}"`;}
 const assetName=value=>typeof value==='string'?value:value?.filename||'';
-export function renderMarkdown({post,posts,assets=new Map(),folder='post',capturedAt=new Date().toISOString()}) {
+export function renderMarkdown({post,posts,assets=new Map(),folder='post',capturedAt=new Date().toISOString(),incomplete=''}) {
   const entries=posts?.length?posts:[post],kind=post.article?'artigo':entries.length>1?'thread':'post';
   const first=entries[0]||post;
-  const fields=[`autor: ${yaml(first.author?.name||'')}`,`handle: ${yaml(first.author?.handle||'')}`,`data: ${yaml(first.createdAt||'')}`,`link: ${yaml(`https://x.com/${first.author?.handle||'i'}/status/${first.id}`)}`,`tipo: ${kind}`,`pasta: ${yaml(folder)}`,`salvo_em: ${yaml(capturedAt)}`];
+  const fields=[`autor: ${yaml(first.author?.name||'')}`,`handle: ${yaml(first.author?.handle||'')}`,`data: ${yaml(first.createdAt||'')}`,`link: ${yaml(`https://x.com/${first.author?.handle||'i'}/status/${first.id}`)}`,`tipo: ${kind}`,...(kind==='thread'?[`posts: ${entries.length}`]:[]),`pasta: ${yaml(folder)}`,`salvo_em: ${yaml(capturedAt)}`];
   const expandText=p=>linkify(p.text,p.entities,markdownText,l=>`[${markdownText(l.label)}](${markdownHref(l.href)})`);
   let out=`---\n${fields.join('\n')}\n---\n\n# ${markdownText(titleOf(post.article?post:first))}\n\n`;
+  if(kind==='thread'&&incompleteNote[incomplete])out+=`> ${incompleteNote[incomplete]}\n\n`;
   for(const entry of entries){if(entries.length>1)out+=`\n### @${markdownText(entry.author?.handle||'')} · ${markdownText(entry.createdAt||'')}\n\n`;out+=`${expandText(entry)}\n`;
-    if(entry.quote){out+=`\n> ${markdownText(entry.quote.author?.name||entry.quote.author?.handle||'Post citado')}: ${markdownText(entry.quote.text||'').replace(/\n/g,'\n> ')}\n`;for(const m of entry.quote.media||[]){const name=assetName(assets.get(m.id));if(name)out+=`\n![${markdownText(m.alt||'Mídia citada')}](${folder}_midias/${name})\n`;else out+=`\n> Mídia citada não capturada: ${markdownText(m.failure||m.id)}\n`;}}
+    if(entry.quote){out+=`\n> ${markdownText(entry.quote.author?.name||entry.quote.author?.handle||'Post citado')}: ${expandText(entry.quote).replace(/\n/g,'\n> ')}\n`;for(const m of entry.quote.media||[]){const name=assetName(assets.get(m.id));if(name)out+=`\n![${markdownText(m.alt||'Mídia citada')}](${folder}_midias/${name})\n`;else out+=`\n> Mídia citada não capturada: ${markdownText(m.failure||m.id)}\n`;}}
     for(const m of entry.media||[]){const name=assetName(assets.get(m.id));if(name)out+=`\n![${markdownText(m.alt||'')}](${folder}_midias/${name})\n`;else out+=`\n> Mídia não disponível: ${markdownText(m.failure||'não capturada')}\n`;}
   }
   if(post.article){const coverName=assetName(assets.get(`cover:${post.id}`));if(coverName)out+=`\n![Capa do artigo](${folder}_midias/${coverName})\n`;const map=new Map(entityEntries(post.article.entityMap).map(x=>[String(x.key),x.value]));for(const b of post.article.blocks||[]){const type=b.type||'unstyled';if(type==='atomic'){const entity=map.get(String(b.entityRanges?.[0]?.key)),item=entity?.data?.mediaItems?.[0];const decoded=atomicContent(entity);if(decoded?.type==='divider'){out+='\n---\n';continue;}if(decoded?.type==='code'){out+='\n'+fencedCode(decoded.text,decoded.language)+'\n';continue;}if(item?.mediaId){const m=post.article.mediaEntities.find(x=>String(x.mediaId||x.id)===String(item.mediaId)),name=assetName(assets.get(String(item.mediaId)));if(name)out+=`\n![${markdownText(m?.alt_text||'Mídia do artigo')}](${folder}_midias/${name})\n`;else out+=`\n> Mídia do artigo não capturada (${item.mediaId})\n`;}else if(entity?.data?.tweetId){const embedded=post.article.embeddedPosts?.[String(entity.data.tweetId)];if(embedded)out+=`\n> **Post incorporado @${markdownText(embedded.author?.handle||'')}:** ${markdownText(embedded.text||'')}\n`;else out+=`\n> Post incorporado ainda não capturado: https://x.com/i/status/${encodeURIComponent(entity.data.tweetId)}\n`;}continue;}const prefix={'header-one':'# ','header-two':'## ','header-three':'### ',blockquote:'> ','unordered-list-item':'- ','ordered-list-item':'1. ',divider:'\n---\n'}[type]??'';const text=articleText(b,map,true);out+=`\n${prefix}${text}\n`;}}

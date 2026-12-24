@@ -17,7 +17,13 @@ O projeto é independente e não tem afiliação com X Corp. Use a extensão ape
 | **Markdown e mídias** | Um `.md` com metadados YAML e uma pasta com as mídias, referenciadas por caminho relativo. | `X/autor_titulo.md` e `X/autor_titulo_midias/` |
 | **Só as mídias** | Imagens, GIFs (em MP4) e vídeos disponíveis. | `X/autor_titulo.jpg`, ou `X/autor_titulo_01.mp4`, `_02`… quando há mais de uma |
 
-Também funciona com **artigos** do X (títulos, listas, estilos, links, blocos de código, divisórias e posts incorporados já carregados pelo X) e com **threads** do mesmo autor. Os nomes de arquivo são legíveis. Salvar de novo o mesmo post substitui o arquivo anterior; posts diferentes com o mesmo começo de texto recebem `-2`, `-3`.
+Também funciona com **artigos** do X (títulos, listas, estilos, links, blocos de código, divisórias e posts incorporados já carregados pelo X). Os nomes de arquivo são legíveis. Salvar de novo o mesmo post substitui o arquivo anterior; posts diferentes com o mesmo começo de texto recebem `-2`, `-3`.
+
+### Threads
+
+Com **Salvar a thread inteira** marcado no popup (é o padrão), salvar qualquer post de uma thread traz todos os posts dela, em ordem, nos três formatos. Entram os posts do autor que respondem só a ele mesmo; respostas de outras pessoas ficam de fora. O arquivo se chama `autor_titulo_thread`, para não substituir o de um post salvo sozinho.
+
+O X entrega threads longas em partes. Ao salvar, a extensão aciona o botão "Mostrar respostas" da própria página até completar a thread. Se faltar alguma parte, o aviso na página, o popup e o arquivo dizem isso. Desmarque a opção para salvar só o post escolhido. Artigos são sempre salvos sozinhos.
 
 ## Instalar a partir do código
 
@@ -54,7 +60,7 @@ Em `chrome://extensions`, clique em **Recarregar** na X-HTML e recarregue a aba 
 ## Usar
 
 1. Abra o post ou artigo no X e aguarde carregar.
-2. No ícone da extensão, escolha o formato. A escolha fica salva para as próximas vezes.
+2. No ícone da extensão, escolha o formato e se quer a thread inteira. As escolhas ficam salvas para as próximas vezes.
 3. Salve de um destes jeitos:
    - botão **Salvar**, que aparece junto aos posts da página aberta;
    - **Salvar post atual**, no popup;
@@ -72,6 +78,8 @@ Na timeline o botão **Salvar** não aparece: o X só entrega os dados completos
 | O botão **Salvar** não aparece | Ele só aparece na página do post (endereço com `/status/`). Se você acabou de instalar ou atualizar a extensão, recarregue a aba do X. |
 | "O X ainda não entregou os dados deste post" | Abra o post, espere carregar por completo e tente de novo. |
 | "Não foi possível confirmar que o botão estava visível" | Role a página até o botão ficar inteiro na tela, ou use o popup ou `Alt+Shift+S`. É uma proteção contra cliques disfarçados. |
+| "Salvando só este post: o X não entregou o resto da conversa" | Se for uma thread, recarregue a página (F5), espere carregar e salve de novo. |
+| "Ela continua no X" ou "incompleta" ao salvar uma thread | Role até o fim da thread, clique em **Mostrar respostas** e salve de novo. |
 | "A extensão foi atualizada ou recarregada" | Recarregue a aba do X. |
 | Vídeo falha com mensagem sobre o FFmpeg | Rode `npm run vendor` e `npm run build` e clique em **Recarregar** na extensão. |
 | "O Chrome alterou o nome ou o destino do arquivo" | A opção do Chrome que pergunta onde salvar cada arquivo (Configurações › Downloads) pode trocar o destino. Desative-a ou mantenha o nome sugerido. Caminhos com mais de 240 caracteres também são sinalizados. |

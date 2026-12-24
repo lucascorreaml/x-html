@@ -1,10 +1,10 @@
 import { registerDownloadNames,startNamedDownload,forgetDownloadName,matchesDownloadPath } from './core/downloads.js';
-import { parseResponse } from './core/model.js';
+import { parseResponse,exportScope } from './core/model.js';
 import { fileBase } from './core/names.js';
 import { redact } from './core/security.js';
 import { shouldFinishJob,shouldResumeJob,downloadErrorMessage } from './core/jobs.js';
 import { get,all,put,remove,storeCaptured,setJob,updateJob,purgeAssets,housekeeping,clearLocalData } from './core/db.js';
-import { captureProblem,captureRate,trustedPosts,isPostId,isDownloadFilename,createRateLimiter,FORMATS,SAVE_SOURCES } from './core/messages.js';
+import { captureProblem,captureRate,trustedPosts,isPostId,isDownloadFilename,createRateLimiter,saveMessage,FORMATS,SAVE_SOURCES } from './core/messages.js';
 
 registerDownloadNames(chrome);
 
@@ -23,6 +23,7 @@ const fromX=sender=>own(sender)&&Boolean(sender.tab)&&typeof sender.url==='strin
 // Per-tab ceilings: generous for people, tight enough to stop a page script from flooding storage or downloads.
 const captureLimit=createRateLimiter(40,10_000);
 const pageSaveLimit=createRateLimiter(4,10_000);
+const threadStatusLimit=createRateLimiter(80,10_000);
 const TOO_FAST='Muitos pedidos seguidos. Aguarde alguns segundos e tente de novo.';
 
 // ---- Pending jobs: one serialized list, and the resume alarm only exists while it is not empty ---
@@ -106,18 +107,28 @@ async function reconcileJob(jobId){
   await finishJob(jobId,{status:'complete',progress:100,completedAt:new Date().toISOString()});
 }
 
-async function saveById(postId,source='popup',format){
+const wantsThread=async()=>(await chrome.storage.local.get({thread:true})).thread!==false;
+// Lets the content script know whether the thread around a post is loaded, and after which post it continues.
+async function threadStatus(postId){
+  if(!isPostId(postId))return {ok:false,error:'Identificador de post inválido.'};
+  const enabled=await wantsThread(),scope=exportScope(await all('posts'),postId,enabled);
+  return {ok:true,enabled,captured:scope.posts.length>0,known:scope.known,count:scope.posts.length,moreAfter:scope.moreAfter};
+}
+async function saveById(postId,source='popup',format,threadChoice){
   if(!isPostId(postId))return {ok:false,error:'Identificador de post inválido.'};
   const post=await get('posts',postId);
   if(!post)return {ok:false,code:'NOT_CAPTURED',error:'O X ainda não entregou os dados deste post. Abra o post no X, aguarde carregar e tente de novo.'};
   const stored=(await chrome.storage.local.get({format:'html'})).format;
   const selected=FORMATS.includes(format)?format:FORMATS.includes(stored)?stored:'html';
+  const thread=typeof threadChoice==='boolean'?threadChoice:await wantsThread();
+  const scope=exportScope(await all('posts'),post.id,thread);
+  const told={count:scope.posts.length,incomplete:scope.incomplete,message:saveMessage({count:scope.posts.length,incomplete:scope.incomplete})};
   // The same post and format already in progress: report that job instead of starting a second one.
-  for(const id of await readPending()){const other=await get('jobs',id);if(other?.postId===post.id&&other.format===selected&&!['complete','failed'].includes(other.status))return {ok:true,jobId:other.id,duplicate:true};}
+  for(const id of await readPending()){const other=await get('jobs',id);if(other?.postId===post.id&&other.format===selected&&other.thread===thread&&!['complete','failed'].includes(other.status))return {ok:true,jobId:other.id,duplicate:true,...told};}
   const allowPscp=await chrome.permissions.contains({origins:PSCP_ORIGINS});
-  const job={id:crypto.randomUUID(),postId:post.id,stableId:post.stableId,base:fileBase(post),format:selected,source:SAVE_SOURCES.includes(source)?source:'popup',allowPscp,status:'queued',createdAt:new Date().toISOString(),progress:0};
+  const job={id:crypto.randomUUID(),postId:post.id,stableId:post.stableId,base:fileBase(scope.posts[0]||post),format:selected,thread,source:SAVE_SOURCES.includes(source)?source:'popup',allowPscp,status:'queued',createdAt:new Date().toISOString(),progress:0};
   await setJob(job);await addPending(job.id);
-  return (await dispatch(job.id))?{ok:true,jobId:job.id}:{ok:false,error:NOT_RESPONDING};
+  return (await dispatch(job.id))?{ok:true,jobId:job.id,...told}:{ok:false,error:NOT_RESPONDING};
 }
 
 // ---- Message handlers --------------------------------------------------------------------------
@@ -145,7 +156,7 @@ async function handleDownloadRequest({jobId,url,filename,mime}){
     return {ok:true,downloadId};
   }catch(e){await updateJob(jobId,{status:'failed',error:e.message});return {ok:false,error:e.message};}
 }
-const JOB_FIELDS=['status','error','progress','enqueueComplete','base','assetStableId','completedMedia','totalMedia','failures','heartbeatAt'];
+const JOB_FIELDS=['status','error','progress','enqueueComplete','base','assetStableId','completedMedia','totalMedia','failures','heartbeatAt','threadCount','threadIncomplete'];
 async function handleJobUpdate({jobId,patch}){
   if(typeof jobId!=='string'||!patch||typeof patch!=='object')return {ok:false};
   const clean=Object.fromEntries(Object.entries(patch).filter(([key])=>JOB_FIELDS.includes(key)));
@@ -174,7 +185,11 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     case 'SAVE':
       if(fromX(sender)){if(!pageSaveLimit(sender.tab.id)){respond({ok:false,error:TOO_FAST});return false;}}
       else if(!fromPopup(sender))return deny();
-      return reply(saveById(String(message.postId),message.source,message.format));
+      return reply(saveById(String(message.postId),message.source,message.format,fromPopup(sender)?message.thread:undefined));
+    case 'THREAD_STATUS':
+      if(!fromX(sender))return deny();
+      if(!threadStatusLimit(sender.tab.id)){respond({ok:false,error:TOO_FAST});return false;}
+      return reply(threadStatus(String(message.postId)));
     case 'EXPORT_DIAGNOSTICS':return fromPopup(sender)?reply(all('diagnostics').then(items=>({ok:true,items:redact(items)}))):deny();
     case 'CLEAR_DATA':return fromPopup(sender)?reply(handleClear()):deny();
     case 'DOWNLOAD_REQUEST':return fromOffscreen(sender)?reply(handleDownloadRequest(message)):deny();
@@ -196,8 +211,11 @@ changePending(ids=>ids).catch(()=>{});
 chrome.contextMenus.onClicked.addListener(async(info,tab)=>{
   if(info.menuItemId!=='x-arquivo-save')return;
   const id=info.linkUrl?.match(/^https:\/\/x\.com\/[^/?#]+\/status\/(\d+)/)?.[1];
-  const result=id?await saveById(id,'contextmenu'):{ok:false,error:'Link de post não reconhecido.'};
-  if(tab?.id!==undefined)chrome.tabs.sendMessage(tab.id,{type:'NOTIFY',text:result.ok?'Salvamento iniciado. Acompanhe pelo ícone do X-HTML.':result.error}).catch(()=>{});
+  const tell=text=>{if(tab?.id!==undefined)chrome.tabs.sendMessage(tab.id,{type:'NOTIFY',text}).catch(()=>{});};
+  if(!id){tell('Link de post não reconhecido.');return;}
+  // The page saves (it can finish loading a long thread first); without a content script the worker does it.
+  const answered=tab?.id!==undefined&&await chrome.tabs.sendMessage(tab.id,{type:'SAVE_CURRENT',postId:id,source:'contextmenu',notify:true}).then(()=>true,()=>false);
+  if(!answered){const result=await saveById(id,'contextmenu');tell(result.ok?result.message:result.error);}
 });
 chrome.commands.onCommand.addListener(async command=>{
   if(command!=='save-current-post')return;
