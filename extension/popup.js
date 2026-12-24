@@ -1,5 +1,6 @@
 import { all } from './core/db.js';
 import { STATUS_LABELS } from './core/messages.js';
+import { exportScope } from './core/model.js';
 
 const $=id=>document.getElementById(id);
 const say=text=>{$('status').textContent=text;};
@@ -7,7 +8,8 @@ const PSCP_ORIGINS=['https://*.video.pscp.tv/*'];
 const ACTIVE=['queued','capturing','saving','downloading'];
 
 const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
-const onPost=/^https:\/\/x\.com\/[^/?#]+\/status\/\d+/.test(tab?.url||'');
+const postId=(tab?.url||'').match(/^https:\/\/x\.com\/[^/?#]+\/status\/(\d+)/)?.[1]||'';
+const onPost=Boolean(postId);
 const saveButton=$('save');
 saveButton.disabled=!onPost;
 if(!onPost)$('context').textContent='Abra um post ou artigo no X para salvar. No post, também aparece o botão Salvar.';
@@ -16,11 +18,20 @@ const {format}=await chrome.storage.local.get({format:'html'});
 $('format').value=format;
 $('format').addEventListener('change',()=>chrome.storage.local.set({format:$('format').value}));
 
+const threadBox=$('thread');
+threadBox.checked=(await chrome.storage.local.get({thread:true})).thread!==false;
+async function showThread(){
+  const scope=postId&&threadBox.checked?exportScope(await all('posts'),postId):null,n=scope?.posts.length||0;
+  $('thread-info').textContent=n>1?`Thread com ${n} posts carregados.${scope.moreAfter?' O restante é carregado ao salvar.':''}`:'';
+}
+threadBox.addEventListener('change',async()=>{await chrome.storage.local.set({thread:threadBox.checked});await showThread();});
+await showThread();
+
 saveButton.addEventListener('click',async()=>{
   saveButton.disabled=true;saveButton.setAttribute('aria-busy','true');say('Solicitando o salvamento…');
-  try{const res=await chrome.tabs.sendMessage(tab.id,{type:'SAVE_CURRENT',source:'popup'});say(res?.ok?'Salvamento iniciado. Acompanhe abaixo.':res?.error||'Não foi possível salvar. Abra o post no X.');}
+  try{const res=await chrome.tabs.sendMessage(tab.id,{type:'SAVE_CURRENT',source:'popup'});say(res?.ok?res.message.replace(' Acompanhe pelo ícone do X-HTML.',' Acompanhe abaixo.'):res?.error||'Não foi possível salvar. Abra o post no X.');}
   catch{say('Recarregue a aba do X e aguarde o post carregar.');}
-  finally{saveButton.disabled=!onPost;saveButton.removeAttribute('aria-busy');refresh();}
+  finally{saveButton.disabled=!onPost;saveButton.removeAttribute('aria-busy');refresh();showThread();}
 });
 
 $('diagnostics').addEventListener('click',async()=>{
@@ -55,11 +66,12 @@ function jobItem(job){
   const name=document.createElement('span');name.className='name';name.textContent=job.base||'post';
   const state=document.createElement('span');state.className=`state ${job.status}`;state.textContent=STATUS_LABELS[job.status]||job.status;
   li.append(name,state);
+  if(job.threadCount>1){const info=document.createElement('span');info.className='error';info.textContent=`Thread com ${job.threadCount} posts${job.threadIncomplete?' (incompleta: há mais posts no X)':''}`;li.append(info);}
   if(job.error){const error=document.createElement('span');error.className='error';error.textContent=job.error;li.append(error);}
   if(ACTIVE.includes(job.status)&&job.status!=='queued'){const p=document.createElement('progress');p.max=100;p.value=job.progress||0;p.setAttribute('aria-label',`Progresso de ${job.base||'post'}`);li.append(p);}
   if(job.status==='failed'&&job.postId){
     const retry=document.createElement('button');retry.type='button';retry.className='secondary small';retry.textContent='Tentar de novo';
-    retry.addEventListener('click',async()=>{retry.disabled=true;const r=await chrome.runtime.sendMessage({type:'SAVE',postId:job.postId,source:'retry',format:job.format}).catch(()=>null);say(r?.ok?'Nova tentativa iniciada.':r?.error||'Não foi possível tentar de novo.');refresh();});
+    retry.addEventListener('click',async()=>{retry.disabled=true;const r=await chrome.runtime.sendMessage({type:'SAVE',postId:job.postId,source:'retry',format:job.format,thread:job.thread}).catch(()=>null);say(r?.ok?'Nova tentativa iniciada.':r?.error||'Não foi possível tentar de novo.');refresh();});
     li.append(retry);
   }
   return li;

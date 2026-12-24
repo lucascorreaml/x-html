@@ -12,6 +12,18 @@ export const STATUS_LABELS = Object.freeze({
   complete:'Concluído', failed:'Falhou', interrupted:'Interrompido'
 });
 
+// Told to the person right after a save starts.
+export function saveMessage({ count = 1, incomplete = '' } = {}) {
+  const follow = 'Acompanhe pelo ícone do X-HTML.';
+  if (count > 1) {
+    if (incomplete === 'end') return `Salvando ${count} posts da thread. Ela continua no X: role até o fim dela, clique em "Mostrar respostas" e salve de novo para completar.`;
+    if (incomplete === 'start') return `Salvando ${count} posts da thread, sem o começo dela. Abra o primeiro post e salve de novo para completar.`;
+    return `Salvando a thread: ${count} posts. ${follow}`;
+  }
+  if (incomplete) return 'Salvando só este post: o X não entregou o resto da conversa. Se for uma thread, recarregue a página (F5) e salve de novo.';
+  return `Salvamento iniciado. ${follow}`;
+}
+
 // Sliding-window limiter keyed per tab: `allow(key)` is false once `limit` calls happened within `windowMs`.
 export function createRateLimiter(limit, windowMs, now = () => Date.now()) {
   const seen = new Map();
@@ -60,8 +72,11 @@ export function trustedPosts(posts) {
     .filter(p => isPostId(p?.id) && isPostId(p?.stableId) && (p.revisionIds || []).every(isPostId) && postSize(p) <= MAX_POST_CHARS)
     .map(p => ({
       ...p,
-      conversationId: isPostId(p.conversationId) ? p.conversationId : p.id,
+      conversationId: isPostId(p.conversationId) ? p.conversationId : '',
       replyToId: isPostId(p.replyToId) ? p.replyToId : '',
+      replyToUserId: isPostId(p.replyToUserId) ? p.replyToUserId : '',
+      inConversation: p.inConversation === true,
+      threadMore: p.threadMore === true,
       quote: p.quote ? { ...p.quote, id: isPostId(p.quote.id) ? p.quote.id : '' } : null
     }));
 }

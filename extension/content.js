@@ -47,7 +47,29 @@
     }
     return opacity>=0.9;
   };
-  const save=async(postId,source)=>{try{return await chrome.runtime.sendMessage({type:'SAVE',postId,source});}catch{return {ok:false,error:RELOAD};}};
+  // ---- Threads: X loads 30 posts at a time and shows a button for the rest. Before saving, press that button (X's own,
+  // in the same list item, after the last loaded post) until the thread is complete. No request is made by the extension.
+  const MAX_EXPANSIONS=20; // about 600 posts
+  const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const threadStatus=postId=>chrome.runtime.sendMessage({type:'THREAD_STATUS',postId});
+  const continuationButton=lastId=>{
+    const article=[...document.querySelectorAll('article')].find(a=>idFromArticle(a)===lastId);
+    const cell=article?.closest('li');if(!cell)return null;
+    return [...cell.querySelectorAll('button')].find(b=>!b.closest('article,[role="article"]')&&(article.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING))||null;
+  };
+  const until=async(check,timeout,every=300)=>{for(let waited=0;;waited+=every){const value=await check();if(value||waited>=timeout)return value;await sleep(every);}};
+  const loadThread=async postId=>{
+    let status=await threadStatus(postId);if(!status?.ok||!status.enabled)return;
+    // Clicked before X delivered the conversation: give it a few seconds instead of saving a lone first post.
+    if(location.pathname.includes('/status/'+postId)&&!(status.captured&&status.known))status=await until(async()=>{const s=await threadStatus(postId);return !s?.ok||(s.captured&&s.known)?s:null;},5000,500)||status;
+    for(let i=0;i<MAX_EXPANSIONS&&status?.ok&&status.moreAfter;i++){
+      const before=status,button=await until(()=>continuationButton(before.moreAfter),2500);if(!button)return;
+      notify('Carregando a thread… '+before.count+' posts até agora.');
+      button.click();
+      status=await until(async()=>{const s=await threadStatus(postId);return !s?.ok||s.count>before.count||!s.moreAfter?s:null;},8000,400);
+    }
+  };
+  const save=async(postId,source)=>{try{await loadThread(postId);return await chrome.runtime.sendMessage({type:'SAVE',postId,source});}catch{return {ok:false,error:RELOAD};}};
   const addButtons=()=>{
     if(!isPostPage()){for(const old of document.querySelectorAll('.x-arquivo-save'))old.remove();return;}
     // Posts are <article> elements with an action bar: data-testid="tweet" in the old web app, plain in the 2026 one.
@@ -55,7 +77,7 @@
       if(article.querySelector('.x-arquivo-save'))continue;
       if(!idFromArticle(article)||!article.querySelector('[role="group"]'))continue;
       const btn=document.createElement('button');btn.className='x-arquivo-save';btn.type='button';btn.textContent='Salvar';
-      btn.setAttribute('aria-label','Salvar post com X-HTML');btn.title='Salvar post com X-HTML';
+      btn.setAttribute('aria-label','Salvar post com X-HTML');btn.title='Salvar post com X-HTML (ou a thread inteira, se ele fizer parte de uma)';
       btn.addEventListener('click',async event=>{
         event.preventDefault();event.stopPropagation();
         if(!event.isTrusted)return; // scripts on the page cannot press this button
@@ -64,7 +86,7 @@
         btn.disabled=true;btn.textContent='Salvando…';
         const result=await save(id,'button');
         btn.textContent=result?.ok?'Iniciado ✓':'Não salvou';
-        notify(result?.ok?'Salvamento iniciado. Acompanhe pelo ícone do X-HTML.':result?.error||'Não foi possível salvar.');
+        notify(result?.ok?result.message:result?.error||'Não foi possível salvar.');
         setTimeout(()=>{btn.disabled=false;btn.textContent='Salvar';},2500);
       });
       (article.querySelector('[role="group"]')||article).append(btn);
@@ -76,10 +98,10 @@
     if(sender.id!==chrome.runtime.id)return false;
     if(message?.type==='NOTIFY'&&typeof message.text==='string'){notify(message.text);return false;}
     if(message?.type!=='SAVE_CURRENT')return false;
-    const m=location.pathname.match(/\/status\/(\d+)/);
-    const source=message.source==='shortcut'?'shortcut':'popup';
-    if(!m){const result={ok:false,error:'Abra um post do X para salvar.'};if(message.notify)notify(result.error);respond(result);return false;}
-    save(m[1],source).then(result=>{if(message.notify)notify(result?.ok?'Salvamento iniciado.':result?.error);respond(result);});
+    const postId=/^\d{1,25}$/.test(message.postId||'')?message.postId:location.pathname.match(/\/status\/(\d+)/)?.[1];
+    const source=['shortcut','contextmenu'].includes(message.source)?message.source:'popup';
+    if(!postId){const result={ok:false,error:'Abra um post do X para salvar.'};if(message.notify)notify(result.error);respond(result);return false;}
+    save(postId,source).then(result=>{if(message.notify)notify(result?.ok?result.message:result?.error);respond(result);});
     return true;
   });
 })();

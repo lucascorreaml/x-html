@@ -1,6 +1,6 @@
 # Política de privacidade
 
-Versão referente à extensão 1.1.3. Projeto independente de exportação local de posts e artigos do X.
+Versão referente à extensão 1.2.0. Projeto independente de exportação local de posts e artigos do X.
 
 ## Finalidade e dados tratados
 
@@ -21,7 +21,7 @@ A extensão não pode ser ativada em janelas anônimas, para que o conteúdo vis
 
 ## Rede e compartilhamento
 
-Não há servidor próprio, telemetria, publicidade, venda de dados, sincronização da extensão ou envio de conteúdo ao desenvolvedor. Não lemos cookies, senhas nem cabeçalhos de autenticação. A extensão não repete chamadas à API do X para procurar conteúdo adicional.
+Não há servidor próprio, telemetria, publicidade, venda de dados, sincronização da extensão ou envio de conteúdo ao desenvolvedor. Não lemos cookies, senhas nem cabeçalhos de autenticação. A extensão não faz chamadas próprias à API do X para procurar conteúdo adicional. Quando você salva uma thread longa, ela aciona o botão "Mostrar respostas" da página, como você faria, e o próprio X carrega os posts que faltam. Isso só acontece ao salvar e pode ser desligado na opção **Salvar a thread inteira**.
 
 O X recebe as requisições normais feitas pela página. Para obter as mídias, o navegador acessa os hosts `pbs.twimg.com` e `video.twimg.com`, com credenciais omitidas nas requisições feitas pela extensão. Hosts sob `video.pscp.tv` só podem ser utilizados após permissão opcional concedida pelo usuário. Esses serviços podem receber os dados técnicos normais de conexão, como IP e recurso solicitado; suas próprias políticas continuam aplicáveis.
 

@@ -90,7 +90,7 @@ test('posts capturados só entram com identificadores numéricos do X', () => {
   const out = trustedPosts([good, {...good,id:'10"><x'}, {...good,stableId:'../a'}, {...good,id:'11',stableId:'11',revisionIds:['11'],replyToId:'x',conversationId:'y',quote:{id:'"><meta>'}}]);
   assert.deepEqual(out.map(p=>p.id), ['10','11']);
   assert.equal(out[1].replyToId, '');
-  assert.equal(out[1].conversationId, '11');
+  assert.equal(out[1].conversationId, '', 'conversa desconhecida; threadOf usa o próprio id');
   assert.equal(out[1].quote.id, '');
   assert.equal(isPostId('123'), true); assert.equal(isPostId('12a'), false); assert.equal(isPostId(12), false);
 });

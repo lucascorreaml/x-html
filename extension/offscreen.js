@@ -1,7 +1,7 @@
 import { get,all,put,updateJob,reserveName,assetsFor } from './core/db.js';
 import { renderHTMLStream,renderMarkdown } from './core/render.js';
 import { mediaUrl } from './core/security.js';
-import { chooseVariant,articleBlocks,collectThread } from './core/model.js';
+import { chooseVariant,articleBlocks,exportScope } from './core/model.js';
 import { parseMasterPlaylist,parseMediaPlaylist } from './core/hls.js';
 import { fileBase,outputPath } from './core/names.js';
 import { htmlDocumentBlob } from './core/downloads.js';
@@ -49,9 +49,11 @@ async function mergeHls(masterUrl,allowPscp){
 }
 async function save(job){
   const post=await get('posts',String(job.postId));if(!post)throw new Error('Post não encontrado no armazenamento local.');
-  const observed=await all('posts');const thread=collectThread(observed,post.id);const outputPosts=thread.length>1?thread:[post];post.isThread=thread.length>1;
-  if(post.isThread){post.threadPostIds=outputPosts.map(p=>p.id);post.stableId=outputPosts[0].stableId;}
-  const candidate=fileBase(outputPosts[0]);const base=await reserveName(post,candidate);await updateJob(job.id,{base,status:'capturing',progress:2,assetStableId:post.stableId});job.base=base;
+  const observed=await all('posts');const scope=exportScope(observed,post.id,job.thread!==false),isThread=scope.posts.length>1,outputPosts=isThread?scope.posts:[post];
+  // A thread is named after its first post and kept apart from a save of that post alone, so neither replaces the other.
+  const root=outputPosts[0];if(isThread)post.stableId=root.stableId;
+  const base=isThread?await reserveName({id:root.id,stableId:`thread:${root.stableId}`,revisionIds:outputPosts.map(p=>p.id)},`${fileBase(root)}_thread`):await reserveName(post,fileBase(post));
+  await updateJob(job.id,{base,status:'capturing',progress:2,assetStableId:post.stableId,threadCount:outputPosts.length,threadIncomplete:scope.incomplete});job.base=base;
   if(post.article){const embedded={};for(const b of articleBlocks(post.article))if(b.type==='embed'){const found=observed.find(x=>x.id===b.postId);if(found)embedded[b.postId]=found;}post.article.embeddedPosts=embedded;}
   const embeddedPosts=Object.values(post.article?.embeddedPosts||{});const media=[...outputPosts,...embeddedPosts].flatMap(p=>p.media||[]);
   for(const p of [...outputPosts,...embeddedPosts])for(const m of p.quote?.media||[])media.push({...m,quoted:true});
@@ -73,8 +75,8 @@ async function save(job){
   const assetData=new Map();for(const [id,a] of assets)assetData.set(id,{blob:a.blob,mime:a.mime});
   const format=job.format||'html';let blob,filename,directDownloads=false;
   const checkedName=(stem,ext,folder='')=>outputPath('',stem,ext,folder).relative;
-  if(format==='html'){const iterator=renderHTMLStream({post,posts:outputPosts,assets:assetData,capturedAt:new Date().toISOString()})[Symbol.asyncIterator]();const stream=new ReadableStream({async pull(controller){try{const item=await iterator.next();if(item.done)controller.close();else controller.enqueue(new TextEncoder().encode(item.value));}catch(error){controller.error(error);}}});blob=await htmlDocumentBlob(stream);filename=checkedName(base,'.html');}
-  else if(format==='markdown'){for(let i=0;i<uniqueMedia.length;i++){const m=uniqueMedia[i],a=assets.get(m.id);if(a)assetData.get(m.id).filename=`${String(i+1).padStart(2,'0')}.${a.mime.includes('video')?'mp4':a.mime.includes('png')?'png':'jpg'}`;}const md=renderMarkdown({post,posts:outputPosts,assets:assetData,folder:base,capturedAt:new Date().toISOString()});blob=new Blob([md],{type:'text/markdown;charset=utf-8'});filename=checkedName(base,'.md');for(const m of uniqueMedia){const a=assets.get(m.id),n=assetData.get(m.id)?.filename;if(a&&n)await requestDownload(job,a.blob,checkedName(n,'',`${base}_midias`));}}
+  if(format==='html'){const iterator=renderHTMLStream({post,posts:outputPosts,incomplete:scope.incomplete,assets:assetData,capturedAt:new Date().toISOString()})[Symbol.asyncIterator]();const stream=new ReadableStream({async pull(controller){try{const item=await iterator.next();if(item.done)controller.close();else controller.enqueue(new TextEncoder().encode(item.value));}catch(error){controller.error(error);}}});blob=await htmlDocumentBlob(stream);filename=checkedName(base,'.html');}
+  else if(format==='markdown'){for(let i=0;i<uniqueMedia.length;i++){const m=uniqueMedia[i],a=assets.get(m.id);if(a)assetData.get(m.id).filename=`${String(i+1).padStart(2,'0')}.${a.mime.includes('video')?'mp4':a.mime.includes('png')?'png':'jpg'}`;}const md=renderMarkdown({post,posts:outputPosts,incomplete:scope.incomplete,assets:assetData,folder:base,capturedAt:new Date().toISOString()});blob=new Blob([md],{type:'text/markdown;charset=utf-8'});filename=checkedName(base,'.md');for(const m of uniqueMedia){const a=assets.get(m.id),n=assetData.get(m.id)?.filename;if(a&&n)await requestDownload(job,a.blob,checkedName(n,'',`${base}_midias`));}}
   else if(format==='media'){const ready=uniqueMedia.filter(m=>assets.has(m.id));if(!ready.length)throw new Error('Não há mídias disponíveis para baixar.');directDownloads=true;for(let i=0;i<ready.length;i++){const m=ready[i],a=assets.get(m.id),ext=a.mime.includes('video')?'.mp4':a.mime.includes('png')?'.png':'.jpg',stem=ready.length===1?base:`${base}_${String(i+1).padStart(2,'0')}`,target=checkedName(stem,ext);if(i===0)filename=target;await requestDownload(job,a.blob,target);}}
   else throw new Error('Formato de saída inválido');
   await updateJob(job.id,{status:'saving',progress:85,failures:uniqueMedia.filter(m=>m.failure).map(m=>({id:m.id,error:m.failure}))});

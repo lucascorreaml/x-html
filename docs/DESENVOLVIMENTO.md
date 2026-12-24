@@ -4,13 +4,13 @@
 
 1. `extension/main.js`, no contexto MAIN, observa os dados de posts que a página do X recebe. Não inicia chamadas próprias à API do site. Há dois caminhos:
    - **Rede:** `fetch`/XHR para `x.com/i/api/graphql/…` (site antigo) ou `api.x.com/graphql/…` (site de 2026). A operação é decidida pela URL antes de qualquer cópia da resposta.
-   - **HTML da página (site de 2026, feito com TanStack Start):** os resultados chegam em scripts `{kind:"Result.Ok",value:"<JSON>"}` que se apagam sozinhos. Um `MutationObserver` lê o texto desses scripts e decodifica o JSON sem executar nada. Só segue o que é conteúdo de um post (`TweetDetail` e `TweetResultByRestId`).
+   - **HTML da página (site de 2026, feito com TanStack Start):** cada resultado chega como uma string JavaScript com o JSON da resposta (`"{\"data\":…}"`), em scripts que se apagam sozinhos. Só a string é procurada, porque o invólucro em volta dela já mudou. Um `MutationObserver` lê cada script quando ele está completo (o conteúdo pode chegar em pedaços pela rede) e decodifica o JSON sem executar nada. Só segue o que é conteúdo de um post (`TweetDetail` e `TweetResultByRestId`).
 
    O que é capturado antes de o `content.js` carregar espera numa fila até o aviso `RELAY_READY`.
-2. `content.js`, no contexto isolado, encaminha os dados e fornece as ações manuais. O botão só aceita clique real e visível do usuário.
+2. `content.js`, no contexto isolado, encaminha os dados e fornece as ações manuais. O botão só aceita clique real e visível do usuário. Antes de salvar, pergunta ao worker (`THREAD_STATUS`) se a thread está completa. Se faltar parte, aciona o botão de continuação do X, achado pela posição (mesmo `li`, depois do último post carregado) e não pelo texto, que muda com o idioma.
 3. `background.js` valida cada mensagem pelo remetente e pelo conteúdo (`core/messages.js`). Normaliza o conteúdo, persiste trabalhos, acompanha os downloads e apaga as mídias temporárias ao fim. Também fecha o documento offscreen quando não há trabalho.
 4. `offscreen.js` obtém as mídias permitidas e prepara HTML/Markdown, processando um trabalho por vez. Para vídeos HLS, carrega o FFmpeg sob demanda e executa o remux local em worker.
-5. `core/` reúne normalização, renderização, IndexedDB, nomes, segurança, contratos de mensagens e HLS.
+5. `core/` reúne normalização, montagem de threads (`threadOf` e `exportScope`, em `model.js`), renderização, IndexedDB, nomes, segurança, contratos de mensagens e HLS.
 
 O documento offscreen, o popup e o worker compartilham o mesmo IndexedDB. O worker não usa `import()` dinâmico, porque o Chrome o proíbe em service workers; um teste garante isso.
 

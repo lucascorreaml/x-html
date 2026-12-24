@@ -41,10 +41,12 @@
     return send.apply(this,args);
   };
 
-  // 2026 web app: on a full page load the GraphQL results come inside streamed <script> tags
-  // (…{kind:"Result.Ok",value:"<JSON>"}…) that delete themselves after running. The script node
-  // keeps its text, so a MutationObserver reads it. No code from the page is evaluated here.
-  const MARK='{kind:"Result.Ok",value:"';
+  // 2026 web app: on a full page load the GraphQL results come inside streamed <script> tags that delete
+  // themselves after running. The script node keeps its text, so a MutationObserver reads it. No code from
+  // the page is evaluated here. Each result is a JS string literal holding the JSON answer, "{\"data\":…}".
+  // Only the literal itself is matched: its wrapper changes ({kind:"Result.Ok",value:…} in November 2026,
+  // {kind:0,value:…} in December), and matching the wrapper broke the capture.
+  const MARK='"{\\"data\\":';
   const readLiteral=(src,quote)=>{
     let out='';
     for(let i=quote+1;i<src.length;i++){
@@ -69,7 +71,7 @@
   const scanScript=text=>{
     if(typeof text!=='string'||!text.includes(MARK))return;
     for(let at=text.indexOf(MARK);at!==-1;at=text.indexOf(MARK,at)){
-      const literal=readLiteral(text,at+MARK.length-1);if(!literal)return;
+      const literal=readLiteral(text,at);if(!literal)return;
       at=literal.end;
       if(literal.value.length>5_000_000)continue;
       let data;try{data=JSON.parse(literal.value);}catch{continue;}
@@ -77,8 +79,18 @@
       if(operation)post(operation,data,location.pathname);
     }
   };
-  const streamed=new MutationObserver(records=>{for(const r of records)for(const node of r.addedNodes)if(node.nodeName==='SCRIPT'&&!node.src)scanScript(node.textContent);});
+  // A <script> enters the page before all of its text has arrived, and the conversation is large enough to come in
+  // several network chunks: reading at that moment lost it. A script is read once, when it is complete: after it ran
+  // and removed itself, when the parser has moved past it, or when the page finished parsing.
+  const unread=new Set();
+  const complete=node=>!node.isConnected||Boolean(node.nextSibling)||document.readyState!=='loading';
+  const readComplete=()=>{for(const node of unread)if(complete(node)){unread.delete(node);scanScript(node.textContent);}};
+  const streamed=new MutationObserver(records=>{
+    for(const r of records)for(const node of r.addedNodes)if(node.nodeName==='SCRIPT'&&!node.src)unread.add(node);
+    readComplete();
+  });
   streamed.observe(document,{childList:true,subtree:true});
+  document.addEventListener('DOMContentLoaded',readComplete,{once:true});
   // Streaming ends with the first load; later navigations reach the fetch hook above.
-  window.addEventListener('load',()=>setTimeout(()=>streamed.disconnect(),3000),{once:true});
+  window.addEventListener('load',()=>setTimeout(()=>{readComplete();streamed.disconnect();},3000),{once:true});
 })();
